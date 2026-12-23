@@ -1,0 +1,197 @@
+"""T-359: as etapas do MONTAR (launcher/kit_montar.py) alinhadas ao int44 (SDK 2afc9572). Nada pesado roda: `_run` é trocado por
+um gravador, então o teste confere os COMANDOS (ordem, entradas, saídas) e as pastas que cada etapa deixa.
+python -m unittest launcher/test_kit_montar.py   (de dentro de launcher/ ou com o caminho do arquivo)
+"""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kit_montar as kit  # noqa: E402
+
+
+def _esconde(a):
+    return [str(x) for x in a]
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.mkdtemp(prefix="t359_kit_")
+        self.addCleanup(shutil.rmtree, d, True)
+        self.root = Path(d)
+        self.P = kit.paths(self.root)
+        (self.P["sdk"] / "tools").mkdir(parents=True)
+        for f in ("ppu_flags_abi.py", "ppu_mem_fold.py"):
+            (self.P["sdk"] / "tools" / f).write_text("", encoding="utf-8")
+        self.P["lift"].mkdir(parents=True)
+        for i in range(3):
+            (self.P["lift"] / f"ppu_recomp_{i}.cpp").write_text("x", encoding="utf-8")
+        (self.P["lift"] / "ppu_hle_nids.cpp").write_text("n", encoding="utf-8")
+        (self.P["lift"] / "ppu_recomp.h").write_text("h", encoding="utf-8")
+        self.cmds = []
+
+    def gravador(self, efeito=None):
+        def run(cmd, log, cwd, env=None, prog=None, logfile=None, total_re=None):
+            self.cmds.append(_esconde(cmd))
+            if efeito:
+                efeito(self.cmds[-1], env)
+        return run
+
+
+class EtapasTests(Base):
+    def test_ordem_das_etapas_e_saidas_conhecidas(self):
+        ids = [s[0] for s in kit.STEPS]
+        self.assertEqual(ids, ["loader", "lift_ppu", "abi_flags", "mem_fold", "spu", "spu_wwise", "spu_tarefas", "compilar"])
+        for sid in ids:                                   # toda etapa sabe dizer se a saída existe (senão o plano quebra)
+            self.assertIsInstance(kit._outputs_ok(sid, self.P), bool)
+
+    def test_plano_refaz_o_que_vem_depois(self):
+        self.assertTrue(all(need for _i, _l, _s, need in kit.plan("sha", self.root)))   # pasta limpa: tudo
+        self.assertEqual(kit.VERSAO, "2")
+
+    def test_abi_flags_itera_a_tabela_p1_ate_ficar_estavel(self):
+        def efeito(cmd, env):
+            tool = Path(cmd[1]).name
+            if tool != "ppu_flags_abi.py":
+                return
+            rel = Path(cmd[cmd.index("--report") + 1])
+            if cmd[3] == "-":                              # análise: escreve o relatório e a tabela nova
+                n = sum(1 for c in self.cmds if c[3] == "-")
+                rel.write_text("entry-live table: %s\n" % ("NOT stable" if n < 3 else "STABLE"), encoding="utf-8")
+                Path(cmd[cmd.index("--p1-out") + 1]).write_text("p1 passo %d\n" % n, encoding="utf-8")
+            else:                                          # saída final
+                Path(cmd[3]).mkdir(parents=True, exist_ok=True)
+                for i in range(3):
+                    (Path(cmd[3]) / f"ppu_recomp_{i}.cpp").write_text("y", encoding="utf-8")
+        with patch.object(kit, "_run", self.gravador(efeito)), patch.object(kit, "jobs_lift", return_value=2):
+            kit.step_abi_flags(self.P, "elf", lambda *_: None, None, None)
+        analises = [c for c in self.cmds if c[3] == "-"]
+        self.assertEqual(len(analises), 3)
+        self.assertNotIn("--p1", analises[0])             # o 1º passe parte do nada: a tabela vem do lift desta máquina
+        self.assertIn("--p1", analises[1])
+        final = self.cmds[-1]
+        for flag in ("--ca", "--so", "--cr", "--p1"):
+            self.assertIn(flag, final)
+        self.assertEqual(final[2], str(self.P["lift"]))
+        self.assertEqual(final[3], str(self.P["rp"]))
+        self.assertTrue((self.P["rp"] / "ppu_hle_nids.cpp").is_file())   # o que não é ppu_recomp_*.cpp vem do lift
+
+    def test_abi_flags_desiste_se_a_tabela_nao_converge(self):
+        def efeito(cmd, env):
+            rel = Path(cmd[cmd.index("--report") + 1])
+            rel.write_text("entry-live table: NOT stable\n", encoding="utf-8")
+            Path(cmd[cmd.index("--p1-out") + 1]).write_text("p1\n", encoding="utf-8")
+        with patch.object(kit, "_run", self.gravador(efeito)), patch.object(kit, "jobs_lift", return_value=2):
+            with self.assertRaises(kit.MontarError):
+                kit.step_abi_flags(self.P, "elf", lambda *_: None, None, None)
+        self.assertEqual(len(self.cmds), 8)
+
+    def test_mem_fold_parte_do_rp_e_leva_os_arquivos_comuns(self):
+        self.P["rp"].mkdir(parents=True)
+        for i in range(3):
+            (self.P["rp"] / f"ppu_recomp_{i}.cpp").write_text("r", encoding="utf-8")
+
+        def efeito(cmd, env):
+            Path(cmd[3]).mkdir(parents=True, exist_ok=True)
+            for i in range(3):
+                (Path(cmd[3]) / f"ppu_recomp_{i}.cpp").write_text("m", encoding="utf-8")
+        with patch.object(kit, "_run", self.gravador(efeito)), patch.object(kit, "jobs_lift", return_value=2):
+            kit.step_mem_fold(self.P, "elf", lambda *_: None, None, None)
+        self.assertEqual(self.cmds[0][2:4], [str(self.P["rp"]), str(self.P["mf"])])
+        self.assertTrue((self.P["mf"] / "ppu_hle_nids.cpp").is_file())
+        self.assertTrue((self.P["mf"] / "ppu_recomp.h").is_file())
+        self.assertTrue(self.P["mf"].name.endswith("rpmf"))   # o nome do lift do int30 em diante
+
+    def test_wwise_e_tarefas_chamam_os_scripts_do_pacote(self):
+        (self.root / "tools" / "wwise").mkdir(parents=True)
+        (self.root / "tools" / "wwise" / "lift_wwise.py").write_text("", encoding="utf-8")
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts" / "lift_spu_tarefas.py").write_text("", encoding="utf-8")
+
+        def efeito(cmd, env):
+            nome = Path(cmd[1]).name
+            if nome == "lift_wwise.py":
+                (self.P["wwise"] / "lifted").mkdir(parents=True)
+                (self.P["wwise"] / "lifted_rt").mkdir()
+                (self.P["wwise"] / "lifted" / "jobmods_register.c").write_text("", encoding="utf-8")
+                (self.P["wwise"] / "lifted_rt" / "cadeia_register.c").write_text("", encoding="utf-8")
+            else:
+                (self.P["tarefas"] / "lifted_rt").mkdir(parents=True)
+                (self.P["tarefas"] / "lifted_rt" / "t353_register.c").write_text("", encoding="utf-8")
+            self.assertEqual(env["PORT_ROOT"], str(self.root))
+        with patch.object(kit, "_run", self.gravador(efeito)):
+            kit.step_spu_wwise(self.P, "elf", lambda *_: None, None, None)
+            kit.step_spu_tarefas(self.P, "ELF.elf", lambda *_: None, None, None)
+        self.assertEqual(self.cmds[0][2:], ["--ps3recomp", str(self.P["sdk"]), "--saida", str(self.P["wwise"])])
+        self.assertEqual(self.cmds[1][2:], ["--ps3recomp", str(self.P["sdk"]), "--eboot", "ELF.elf", "--saida",
+                                            str(self.P["tarefas"]), "--twin", "11,20"])      # as do int44 (T-423)
+        self.assertTrue(kit._outputs_ok("spu_wwise", self.P))
+        self.assertTrue(kit._outputs_ok("spu_tarefas", self.P))
+
+
+class CompilarTests(Base):
+    def compila(self, **env_extra):
+        exe = kit.exe_path(self.root)
+
+        def efeito(cmd, env):
+            if "--build" in cmd:
+                exe.parent.mkdir(parents=True, exist_ok=True)
+                exe.write_bytes(b"MZ")
+            self.envs.append(env)
+        self.envs = []
+        antes = {k: os.environ.get(k) for k in ("LBPK_KIT_RPCS3", "PORT_NO_RPCS3")}
+        os.environ.pop("PORT_NO_RPCS3", None)
+        os.environ.pop("LBPK_KIT_RPCS3", None)
+        os.environ.update(env_extra)
+        try:
+            with patch.object(kit, "_run", self.gravador(efeito)), patch.object(kit, "build_env", return_value=dict(os.environ)), \
+                    patch.object(kit, "find_cmake", return_value="cmake"), patch.object(kit, "jobs_build", return_value=2):
+                kit.step_compilar(self.P, "elf", lambda *_: None, None, None)
+        finally:
+            for k, v in antes.items():
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+        return self.cmds[0], self.envs[0]
+
+    def test_padrao_e_o_exe_sem_rpcs3_com_o_lift_do_int44(self):
+        cfg, env = self.compila()
+        self.assertEqual(env["PORT_NO_RPCS3"], "ON")
+        self.assertEqual((env["PORT_FASTMEM2"], env["PORT_VMX_NATIVE"], env["PORT_FASTMEM3"]), ("ON", "ON", "3"))
+        self.assertIn(f"-DRECOMP_DIR={self.P['mf']}", cfg)
+        self.assertIn(f"-DSPU_DIR={self.P['wwise'] / 'lifted'}", cfg)
+        extra = next(c for c in cfg if c.startswith("-DSPU_EXTRA_DIRS="))
+        self.assertEqual(extra.split("=", 1)[1].split(";"),
+                         [(self.P["wwise"] / "lifted_rt").as_posix(), (self.P["tarefas"] / "lifted_rt").as_posix()])
+        self.assertFalse(any(c.startswith("-DRPCS3_SRC") for c in cfg))      # nada do RPCS3 externo, nem o asmjit
+
+    def test_nao_precisa_da_pasta_gpl_nem_do_asmjit(self):
+        ext = self.root / "src" / "rpcs3_ext" / "3rdparty" / "asmjit" / "asmjit" / "src"
+        ext.mkdir(parents=True)                           # mesmo que a pasta exista, o exe sem RPCS3 a ignora
+        cfg, _ = self.compila()
+        self.assertFalse(any("rpcs3_ext" in c for c in cfg))
+        self.assertFalse((self.P["sdk"] / "third_party_gpl").exists())
+
+    def test_volta_ao_exe_com_rpcs3_so_por_pedido(self):
+        ext = self.root / "src" / "rpcs3_ext" / "3rdparty" / "asmjit" / "asmjit" / "src"
+        ext.mkdir(parents=True)
+        cfg, env = self.compila(LBPK_KIT_RPCS3="1")
+        self.assertNotIn("PORT_NO_RPCS3", env)
+        self.assertFalse(any(c.startswith("-DSPU_EXTRA_DIRS") for c in cfg))   # sozinho o CMake pega <SPU_DIR>/../lifted_rt
+        self.assertTrue(any(c.startswith("-DRPCS3_SRC=") for c in cfg))
+
+    def test_carimbo_muda_com_a_variante(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("LBPK_KIT_RPCS3", None)
+            a = kit._carimbo("compilar", "sha", self.root)
+            os.environ["LBPK_KIT_RPCS3"] = "1"
+            b = kit._carimbo("compilar", "sha", self.root)
+        self.assertNotEqual(a, b)
+
+
+if __name__ == "__main__":
+    unittest.main()

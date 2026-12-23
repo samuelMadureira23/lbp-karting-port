@@ -1,0 +1,19 @@
+{
+ "_leia": "T-347 (motor unico T-1001): dados do LBP Karting que o nucleo do launcher (launcher/nucleo) le. O nucleo nunca guarda dado de jogo; outro port troca este arquivo, nao o codigo.",
+ "identidade": {
+  "pasta_appdata": "LBPKartingPort",
+  "user_agent": "LBPKartingPort-Launcher",
+  "nome_port": "LBP Karting PC port",
+  "prefixo_temp": "lbpk_"
+ },
+ "recursos": {
+  "relatar": true,
+  "online": true,
+  "mods": false,
+  "studio": false
+ },
+ "atualizacao": {
+  "ativa": false,
+  "chave_publica": ""
+ }
+}

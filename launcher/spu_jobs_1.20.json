@@ -1,0 +1,21 @@
+{
+ "_nota": "T-317 (lbpk-preview, 16/11): onde estao os jobs SPURS do Karting dentro do ELF 1.20 decriptado (offset no ARQUIVO, tamanho e FNV-1a-64 = spu_workload_fingerprint). Achado: os 14 dumps de work/spujobs (SPU_DUMP_MISS) existem byte a byte no ELF, entao o PREPARAR do amigo tira os blobs do proprio ELF dele, sem rodar o jogo. So offsets e impressoes digitais: nenhum byte do jogo aqui. Tabela por versao (AGENTS 5): vale so para o ELF com este SHA-256.",
+ "elf_sha256": "0788461717a9db65abb9a883ce69eb22bcc2a262f70cf48ee3de8d4e643d1c69",
+ "liftar": ["job_6aff", "job_9f1c", "job_7b1d", "job_62b1", "job_0544", "job_68f5", "job_3858", "job_0f74", "job_9571", "job_e557", "job_dc7c", "job_ee4e"],
+ "jobs": [
+  {"fp": "054414E2CCD626FF", "tam": 1040, "off": "0x1327a00"},
+  {"fp": "0F745070A8FACCC1", "tam": 18960, "off": "0x1333680"},
+  {"fp": "3858CF512429E6C2", "tam": 2192, "off": "0x1329300"},
+  {"fp": "62B16C8389316BEC", "tam": 5136, "off": "0x1325f80"},
+  {"fp": "64D9D14299A2B7AB", "tam": 272, "off": "0x131d080"},
+  {"fp": "68F5248868D9EBE4", "tam": 3472, "off": "0x1346b80"},
+  {"fp": "6AFF0CB1AB0BB036", "tam": 32800, "off": "0x132b600"},
+  {"fp": "7B1DC918687F5672", "tam": 8848, "off": "0x1322380"},
+  {"fp": "95717AAABE5E876E", "tam": 2192, "off": "0x1328a00"},
+  {"fp": "9F1C0B4612031526", "tam": 7184, "off": "0x131f200"},
+  {"fp": "BA1A4EDF05EF740F", "tam": 1936, "off": "0x131ea00"},
+  {"fp": "DC7C698B04684B7B", "tam": 16528, "off": "0x1338100"},
+  {"fp": "E557DC3BB8031540", "tam": 6032, "off": "0x131d200"},
+  {"fp": "EE4EF2990103F544", "tam": 3856, "off": "0x133cb80"}
+ ]
+}

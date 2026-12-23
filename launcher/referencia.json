@@ -1,0 +1,74 @@
+{
+ "title": "NPUA80848",
+ "content_id": "UP9000-NPUA80848_00-UFGLBPKARTING001",
+ "version": "01.20",
+ "elf_sha256": "0788461717a9db65abb9a883ce69eb22bcc2a262f70cf48ee3de8d4e643d1c69",
+ "_nota": "Impressoes digitais (NAO e conteudo do jogo). elf_sha256 = ELF 1.20 decriptado. update_pkgs = tamanho e SHA-1 dos 13 PKG de atualizacao (01.01 a 01.20, INCREMENTAIS: aplicar a cadeia inteira em ordem; sem update_cumulativo) tirados dos arquivos do Dono conferidos pelo SHA-1 da Sony; confirmar contra o ver.xml no 1o teste real de download.",
+ "update_pkgs": [
+  {
+   "version": "01.01",
+   "size": 66918128,
+   "sha1": "78fc9c6f15aecd4909a7b2316208cbb614a008d3"
+  },
+  {
+   "version": "01.02",
+   "size": 27774176,
+   "sha1": "84dd8e96f14b7dfaa0cf2e051abedcabad5c3c73"
+  },
+  {
+   "version": "01.10",
+   "size": 116037504,
+   "sha1": "0baa91a4e5cd21abd252a2ae8320bf9ce949a142"
+  },
+  {
+   "version": "01.11",
+   "size": 71298720,
+   "sha1": "e75ed45c7af893b9e4d97d390da61eb2080c4cb7"
+  },
+  {
+   "version": "01.12",
+   "size": 59413808,
+   "sha1": "1d16b37f1bfd5170208f2bf304aad87620f90bb5"
+  },
+  {
+   "version": "01.13",
+   "size": 62923312,
+   "sha1": "6b09ba26e7621869f57bf6746d78177c9338b0da"
+  },
+  {
+   "version": "01.14",
+   "size": 86935824,
+   "sha1": "cc39e1628aa63e5143e4797b1d229d7e776e6bcf"
+  },
+  {
+   "version": "01.15",
+   "size": 79623008,
+   "sha1": "02e8abb081e93e13f4ef2fa3dd1d37a43e0b3d9e"
+  },
+  {
+   "version": "01.16",
+   "size": 83752816,
+   "sha1": "5883b83aa488ecfef5693566ec1abe0ccc3929d5"
+  },
+  {
+   "version": "01.17",
+   "size": 84563264,
+   "sha1": "733c60f96d5e7b9cd34b0e41c0e66f46972509e0"
+  },
+  {
+   "version": "01.18",
+   "size": 99483792,
+   "sha1": "6e342b5c2234e30237235738320a64f0438f3c5a"
+  },
+  {
+   "version": "01.19",
+   "size": 102580448,
+   "sha1": "faeef590cfae4d698c759cfa9a767204b7f64a17"
+  },
+  {
+   "version": "01.20",
+   "size": 101636816,
+   "sha1": "be14e87d368a6f22321ed8d951c4d07984338b20"
+  }
+ ]
+}

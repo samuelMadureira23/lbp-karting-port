@@ -1,0 +1,343 @@
+"""Testes do launcher (T-012), todos sem rede. Os marcados REAL leem o jogo do Dono (só leitura, nada extraído).
+
+python -I launcher/test_launcher.py            (só os sintéticos)
+LBPK_TEST_REAL=1 python -I launcher/test_launcher.py   (+ listagem dos .pkg reais e decriptação para pasta temporária)
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import core  # noqa: E402
+import sony_update  # noqa: E402
+
+REAL = os.environ.get("LBPK_TEST_REAL") == "1"
+
+
+class Sintetico(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="lbpk_t_"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_sony_simulado(self):
+        """Lista + download + conferência + extração contra o servidor falso: chega na 01.20."""
+        final = sony_update.simulate(self.tmp, log=lambda *_: None)
+        ok, lines = core.check_update(final)
+        self.assertTrue(ok, lines)
+        self.assertEqual(core.parse_sfo(final / "PARAM.SFO")["APP_VER"], "01.20")
+
+    def test_sony_cadeia(self):
+        xml = sony_update.make_xml([("01.19", "http://a.dl.playstation.net/x/A0119.pkg", b"a" * 10),
+                                    ("01.20", "http://a.dl.playstation.net/x/A0120.pkg", b"b" * 20)])
+        pk = sony_update.parse_ver_xml(xml if isinstance(xml, str) else xml.decode())
+        self.assertEqual([p.version for p in sony_update.chain_to(pk)], ["01.19", "01.20"])
+
+    def test_classifica_pkgs(self):
+        (self.tmp / "updates").mkdir()
+        for v in ("0120", "0101", "0110"):
+            (self.tmp / "updates" / f"UP9000-NPUA80848_00-UFGLBPKARTING001-A{v}-V0100-PE.pkg").write_bytes(b"x")
+        big = self.tmp / "jogo.pkg"
+        with open(big, "wb") as f:
+            f.truncate((1 << 30) + 1)
+        c = core.classify_pkgs(self.tmp)
+        self.assertEqual([v for v, _ in c["updates"]], ["01.01", "01.10", "01.20"])
+        self.assertEqual(c["base"], [big])
+
+    def test_rap_e_rpcs3(self):
+        r = self.tmp / "rpcs3"
+        ex = r / "dev_hdd0" / "home" / "00000001" / "exdata"
+        ex.mkdir(parents=True)
+        (r / "config").mkdir()
+        (ex / core.RAP_NAME).write_bytes(b"\0" * 16)
+        (ex / "outro.rap").write_bytes(b"\0" * 16)
+        self.assertEqual(core.find_rpcs3([self.tmp]), [r])
+        self.assertEqual(core.find_rap([r]), [ex / core.RAP_NAME])
+
+    def test_jogo_errado(self):
+        g = self.tmp / "g"
+        (g / "USRDIR").mkdir(parents=True)
+        (g / "PARAM.SFO").write_bytes(sony_update.make_sfo("BCUS98472", "01.12"))
+        ok, _v, lines = core.game_info(g)
+        self.assertFalse(ok)
+        self.assertIn("ERRO", lines[-1])
+
+    def test_sem_jogo(self):
+        found = {"games": [], "pkgs": {"base": [], "updates": []}, "raps": [], "rpcs3": []}
+        with self.assertRaises(core.LaunchError):
+            core.prepare(found, log=lambda *_: None)
+
+    def test_textos_pt_en(self):
+        """Todo texto literal passado a t() no launcher.py e nas mensagens do core tem tradução em inglês."""
+        import ast
+        import i18n
+        src = ast.parse((HERE / "launcher.py").read_text(encoding="utf-8"))
+        texts = set()
+        for n in ast.walk(src):
+            if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "t" and n.args and isinstance(n.args[0], ast.Constant):
+                texts.add(n.args[0].value)
+        import launcher
+        texts |= set(launcher.STEP_LABELS.values()) | {launcher.APP_TITLE}
+        texts |= {"Início", "Online", "Avançado", "Jogo", "Licença", "Pacotes"}
+        # mensagens que passam por self.say()/LaunchError: literais do core.py e do launcher.py
+        core_src = ast.parse((HERE / "core.py").read_text(encoding="utf-8"))
+        for n in ast.walk(core_src):
+            if isinstance(n, ast.Call) and getattr(n.func, "id", getattr(n.func, "attr", "")) in ("LaunchError", "log") \
+                    and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str):
+                texts.add(n.args[0].value)
+        faltam = sorted(s for s in texts if i18n.needs_translation(s) and s not in i18n.EN)
+        self.assertEqual(faltam, [])
+
+    def test_preparo_preserva_estado_local(self):
+        from unittest.mock import patch
+        source = self.tmp / "game"
+        license_path = self.tmp / "local.rap"
+        found = {"games": [source], "raps": [license_path]}
+        with patch.object(core, "USER_DIR", self.tmp), \
+                patch.object(core, "game_info", return_value=(True, core.TARGET, [])), \
+                patch.object(core, "decrypt_eboot", return_value="checked"), \
+                patch.object(core, "_montar_steps"), patch.object(core, "_shaders_step"):
+            core.save_state({"minutos": 120})
+            st = core.prepare(found, log=lambda _: None)
+            self.assertEqual(st, core.load_state())
+            self.assertEqual(st["minutos"], 120)
+            self.assertEqual(st["rap"], str(license_path))
+            self.assertEqual(st["game_dir"], str(source))
+
+    def test_online_local(self):
+        from nucleo import online, recursos
+        self.assertTrue(recursos.ligado("online"))
+        for ip in ("10.0.0.1", "127.0.0.1", "172.31.1.2", "192.168.2.1", "26.4.1.1"):
+            self.assertTrue(core.valid_lan_ip(ip))
+        for ip in ("8.8.8.8", "172.32.1.2", "192.168.1.300", "::1", "localhost"):
+            self.assertFalse(core.valid_lan_ip(ip))
+        self.assertEqual(online.pick_my_ip(["192.168.1.2", "26.1.2.3"]), "26.1.2.3")
+        ini = self.tmp / "port_settings.ini"
+        vals = core.load_settings(ini)
+        vals["online", "nick"] = "Kart"
+        vals["online", "servidor"] = "26.1.2.3"
+        vals["audio", "volume"] = "35"
+        core.save_settings(vals, ini)
+        self.assertEqual(core.load_settings(ini), vals)
+        self.assertNotIn(None, core.settings_env(vals))
+
+    def test_atualizacao_inativa_sem_chave(self):
+        import assinatura
+        from unittest.mock import patch
+        with patch.dict(assinatura.CONFIG, ativa=True, chave_publica=""):
+            self.assertFalse(assinatura.habilitada())
+        with patch.dict(assinatura.CONFIG, ativa=False, chave_publica="0" * 64):
+            self.assertFalse(assinatura.habilitada())
+
+    def test_assinatura_do_kit(self):
+        import assinatura
+        import updater
+        import secrets
+        seed = secrets.token_bytes(32)
+        keys = {"test": assinatura.publica(seed).hex()}
+        sig = assinatura.montar_sig("v1", b"data", seed)
+        self.assertEqual(updater.check_sig("v1", b"data", sig, lambda _: None, keys), "test")
+        for tag, data, signed in (("v2", b"data", sig), ("v1", b"other", sig), ("v1", b"data", None)):
+            with self.assertRaises(updater.CheckError):
+                updater.check_sig(tag, data, signed, lambda _: None, keys)
+
+    def test_play_env(self):
+        env, tag = core.play_env({"game_dir": "D:/g", "elf": "D:/e.elf"}, ui_lang="pt", root=self.tmp, base={})
+        self.assertEqual(env["PS3_VFS_ROOT"], "D:/g")
+        self.assertEqual(env["LBPK_ELF"], "D:/e.elf")
+        self.assertEqual(env["PORT_UI_LANG"], "pt")
+        self.assertEqual(core.play_env({}, ui_lang="xx", base={})[0]["PORT_UI_LANG"], "en")
+        self.assertTrue(set(core.ENV_NAMES) >= set(env))
+
+    def test_shader_marker_segue_exe_e_fontes(self):
+        """Exe novo ou shaders diferentes => o marcador ready-<SHA do exe> não confere e recompila sozinho."""
+        import shader_cache as sc
+        game = self.tmp / "g"
+        shd = game / "USRDIR" / "DATA" / "SHADERS"
+        shd.mkdir(parents=True)
+        (shd / "A.CGV").write_bytes(b"v1")
+        (shd / "A.CGF").write_bytes(b"f1")
+        exe = self.tmp / "LBPKarting.exe"
+        exe.write_bytes(b"MZ " + sc.SHC_FLAG.encode())
+        self.assertTrue(sc.supports_precompile(exe))
+        ident = sc.shader_source_identity(game)
+        self.assertEqual(ident["count"], 2)
+        self.assertTrue(sc.needs_precompile(exe, game))
+        sc.mark_ready(exe, ident)
+        self.assertFalse(sc.needs_precompile(exe, game))
+        (shd / "A.CGF").write_bytes(b"f2")                              # outro jogo/atualização
+        self.assertTrue(sc.needs_precompile(exe, game))
+        sc.mark_ready(exe, sc.shader_source_identity(game))
+        exe.write_bytes(b"MZ novo " + sc.SHC_FLAG.encode())              # exe novo
+        self.assertTrue(sc.needs_precompile(exe, game))
+        exe.write_bytes(b"MZ sem opcao")                                  # exe sem a opção: pula, não falha
+        self.assertFalse(sc.needs_precompile(exe, game))
+        self.assertEqual(sc.parse_shc("[shc] precompile 12/80"), (12, 80))
+        self.assertIsNone(sc.parse_shc("outra linha"))
+
+    def test_shaders_step_sem_exe_pula(self):
+        steps = []
+        core._shaders_step({"game_dir": str(self.tmp)}, lambda *_: None, None, lambda n, s: steps.append((n, s)))
+        self.assertEqual(steps, [("shaders", "skip")])
+
+    def test_cadeia_incremental(self):
+        """As 13 atualizações do Karting são incrementais: sem update_cumulativo a cadeia vai até o alvo, inteira."""
+        ref = core.reference()
+        self.assertNotIn("update_cumulativo", ref)
+        self.assertEqual(len(ref["update_pkgs"]), 13)
+        mk = lambda v: sony_update.Package(v, "http://a.dl.playstation.net/" + v, 1, "0" * 40)
+        chain = sony_update.chain_to([mk("01.20"), mk("01.02"), mk("01.01"), mk("01.10")], "01.20")
+        self.assertEqual(sorted(p.version for p in chain), ["01.01", "01.02", "01.10", "01.20"])      # ordem: parse_ver_xml já ordena
+
+    def test_checagem_legal(self):
+        """Portão 'nada do jogo no zip': pega tipo proibido, magia de ELF/SELF/NPD/PKG, arquivo grande e chave em texto."""
+        import release_gates as rg
+        ok = self.tmp / "ok.py"
+        ok.write_text("print('oi')\n", encoding="utf-8")
+        self.assertEqual(rg.legal([ok]), [])
+        casos = {"jogo.pkg": b"x", "x.rap": b"x" * 16, "EBOOT.BIN": b"x", "a.dat": b"\x7fELF....", "b.dat": b"SCE\0....",
+                 "c.dat": b"NPD\0....", "d.json": b'{"klicensee": "' + b"ab" * 16 + b'"}'}
+        for nome, dados in casos.items():
+            p = self.tmp / nome
+            p.write_bytes(dados)
+            self.assertTrue(rg.legal([p]), nome)
+        big = self.tmp / "grande.json"
+        with open(big, "wb") as f:
+            f.truncate(rg.MAX_BYTES + 1)
+        self.assertTrue(rg.legal([big]))
+        self.assertEqual(rg.legal(), [], "o pacote real (launcher/ e tools/) tem de estar limpo")
+
+    def test_drm_edat_conta_uma_vez(self):
+        g = self.tmp / "g"
+        (g / "USRDIR").mkdir(parents=True)
+        (g / "USRDIR" / "DRM-1.EDAT").write_bytes(b"x")
+        (g / "USRDIR" / "DRM-1.EDAT.rifkey").write_bytes(b"k")
+        self.assertEqual(core.dlc_counts(g)["edat"], 1)
+
+
+@unittest.skipUnless(REAL, "LBPK_TEST_REAL=1")
+class Real(unittest.TestCase):
+    def test_lista_pkgs(self):
+        c = core.classify_pkgs(core.ROOT / "jogo")
+        self.assertEqual(len(c["base"]), 1)
+        self.assertEqual(c["updates"][-1][0], "01.20")
+        info = core.list_pkg(c["base"][0])
+        print("\n  base:", c["base"][0].name, info)
+        self.assertTrue(info["eboot"] and info["sfo"] and info["data"])
+        self.assertTrue(info["content_id"].startswith("UP9000-NPUA80848_00"))
+        last = core.list_pkg(c["updates"][-1][1])
+        print("  1.20:", c["updates"][-1][1].name, last)
+        self.assertTrue(last["eboot"])
+
+    def test_prepara_do_rpcs3(self):
+        tmp = Path(tempfile.mkdtemp(prefix="lbpk_user_"))
+        try:
+            core.USER_DIR = tmp
+            found = core.discover()
+            self.assertTrue(found["games"] and found["raps"])
+            st = core.prepare(found, log=lambda s: print("  " + s))
+            self.assertEqual(st["elf_sha256"], core.reference()["elf_sha256"])
+            self.assertEqual(core.sha256_file(st["elf"]), st["elf_sha256"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class Opcoes(unittest.TestCase):
+    """T-312: opções no port_settings.ini da raiz, variáveis do exe e o JOGAR pelo jogar_dono.ps1."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="lbpk_t312_"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_ini_preserva_o_resto(self):
+        ini = self.tmp / "port_settings.ini"
+        ini.write_text("[video]\nmostrar_fps=completo\n[online]\nnick = Fulano\n[controle]\ncross = norte\n", encoding="utf-8")
+        v = core.load_settings(ini)
+        self.assertEqual(v[("video", "mostrar_fps")], "completo")
+        self.assertEqual(v[("video", "resolucao_interna")], "720p (1x)")
+        v[("video", "anisotropia")] = "8x"
+        core.save_settings(v, ini)
+        txt = ini.read_text(encoding="utf-8")
+        self.assertIn("nick = Fulano", txt)
+        self.assertIn("cross = norte", txt)
+        self.assertEqual(core.load_settings(ini)[("video", "anisotropia")], "8x")
+
+    def test_vale_a_ultima_mudanca(self):
+        k1, k2 = ("video", "vsync"), ("video", "mostrar_fps")
+        loaded = {k1: "0", k2: "titulo"}
+        mine = {k1: "1", k2: "titulo"}                      # o launcher mudou o vsync
+        disk = {k1: "0", k2: "completo"}                    # o F3 mudou o fps enquanto o launcher estava aberto
+        self.assertEqual(core.merge_settings(loaded, mine, disk), {k1: "1", k2: "completo"})
+
+    def test_settings_env(self):
+        v = {s[:2]: s[4] for s in core.SETTINGS}
+        self.assertEqual(core.settings_env(v), {"RSX_VSYNC": "0", "PORT_AUDIO_MUTE": "0"})
+        v.update({("video", "resolucao_interna"): "1440p (2x)", ("video", "anisotropia"): "16x",
+                  ("video", "mostrar_fps"): "so_fps", ("video", "posicao_fps"): "br", ("video", "modo_janela"): "tela_cheia",
+                  ("video", "antisserrilhado"): "FXAA", ("audio", "som"): "mudo", ("idioma", "jogo"): "Português (Brasil)"})
+        e = core.settings_env(v)
+        self.assertEqual((e["RSX_RES_SCALE"], e["RSX_ANISO"], e["RSX_OVERLAY"], e["RSX_OVERLAY_POS"], e["PORT_WINDOW"],
+                          e["RSX_FXAA"], e["PORT_AUDIO_MUTE"], e["PS3_SYSTEM_LANG"]),
+                         ("2", "16", "1", "br", "tela_cheia", "1", "1", "17"))
+
+    def test_limite_f3(self):
+        for fps in ("30", "60"):
+            self.assertEqual(core.settings_env({("desempenho", "limite_quadros"): fps})["PORT_FPS_CAP"], fps)
+
+    def test_vcvars_path_windows(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import kit_montar as kit
+        vc = self.tmp / "VS" / "tools" / "bin" / "vcvars64.bat"
+        proc = SimpleNamespace(returncode=0, stdout="Path=C:/VS/bin\nINCLUDE=inc\n")
+        with patch.dict(kit.os.environ, {"PATH": "old"}, clear=True), \
+                patch.object(kit, "find_vcvars", return_value=str(vc)), \
+                patch.object(kit, "find_llvm", return_value="C:/LLVM/bin"), \
+                patch.object(kit, "find_cmake", return_value="cmake"), \
+                patch.object(kit, "find_ninja", return_value="ninja"), \
+                patch.object(kit.subprocess, "run", return_value=proc):
+            env = kit.build_env(log=lambda _: None)
+        self.assertEqual([k for k in env if k.lower() == "path"], ["PATH"])
+        self.assertEqual(env["PATH"].split(";")[0], "C:/LLVM/bin")
+        self.assertIn("C:/VS/bin", env["PATH"])
+
+    def test_perf_env_dos_scripts(self):
+        sc = self.tmp / "scripts"
+        sc.mkdir()
+        (sc / "pacote_desempenho.ps1").write_text("Set-Chave A_B 1; Set-Chave C_D 2000   # nota\n# Set-Chave X_Y 9\n", encoding="utf-8")
+        (sc / "jogar_dono.ps1").write_text('if (-not $env:PPU_FMA_HW)     { $env:PPU_FMA_HW = "1" }  # T-264\n', encoding="utf-8")
+        self.assertEqual(core.perf_env(self.tmp), {"A_B": "1", "C_D": "2000", "PPU_FMA_HW": "1"})
+        congeladas = core.HERE / "chaves_jogo.json"         # T-317: a cópia de amigo usa as chaves congeladas pelo pacote
+        esperado = (json.loads(congeladas.read_text(encoding="utf-8"))["chaves"] if congeladas.is_file()
+                    else core.PERF_INT19)
+        self.assertEqual(core.perf_env(self.tmp / "nada"), esperado)
+        real = core.perf_env()                              # os scripts de verdade deste port
+        self.assertEqual(real.get("PPU_FMA_HW"), "1")
+        self.assertEqual(real.get("T147_RESET_JOIN"), "2000")
+
+    def test_jogar_pelo_script_do_dono(self):
+        (self.tmp / "build-dono").mkdir()
+        (self.tmp / "build-dono" / core.EXE_NAME).write_bytes(b"MZ")
+        (self.tmp / "scripts").mkdir()
+        (self.tmp / "scripts" / "jogar_dono.ps1").write_text("", encoding="utf-8")
+        v = {s[:2]: s[4] for s in core.SETTINGS}
+        v[("video", "nitidez")] = "50"
+        argv, env, cwd = core.play_command(v, {"minutos": 120, "com_filmes": True}, root=self.tmp, base_env={})
+        self.assertEqual(argv[argv.index("-File") + 1], str(self.tmp / "scripts" / "jogar_dono.ps1"))
+        self.assertEqual(argv[argv.index("-Minutos") + 1], "120")
+        self.assertIn("-ComFilmes", argv)
+        self.assertEqual(env["RSX_SHARPEN"], "50")
+        self.assertEqual(cwd, str(self.tmp))
+        self.assertIsNone(core.play_command(v, {}, root=self.tmp / "vazio", base_env={}))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
