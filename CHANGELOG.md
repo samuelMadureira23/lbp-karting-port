@@ -2,6 +2,20 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp5 (experimental)
+
+**EN**
+- Image effects already built are kept in a single file, and the game reuses video memory instead of creating it again every frame.
+- Fixes one of the causes of a rare fault that could erase a drawing command. It happened in test races, but nobody saw the fault on screen. What is left is for a future version.
+- First time after installing: in a test with other games open, the picture stopped 38 times for more than half a second, from the menus to the results: 51 seconds in total, the longest 4 seconds.
+- In an earlier test, with an almost identical version, the game closed on the results screen. Someone may have closed the window; we could not confirm it. It did not happen in the 14 test races of the final version.
+
+**PT**
+- Os efeitos de imagem já montados ficam num arquivo só, e o jogo reaproveita a memória de vídeo em vez de recriá-la a cada quadro.
+- Conserta uma das causas de um defeito raro que podia apagar um comando de desenho. Ele aconteceu em corridas de teste, mas ninguém viu a falha na tela. O que ainda falta fica para uma próxima versão.
+- Primeira vez depois de instalar: num teste com outros jogos abertos, a imagem parou 38 vezes por mais de meio segundo, dos menus ao resultado: 51 segundos somados, a maior de 4 segundos.
+- Num teste anterior, com uma versão quase igual, o jogo fechou na tela de resultado. Pode ter sido alguém fechando a janela; não confirmamos. Nas 14 corridas de teste da versão final isso não aconteceu.
+
 ## v0.1.1-exp4 (experimental)
 
 **EN**

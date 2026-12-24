@@ -17,7 +17,7 @@ import struct
 import threading
 import time
 
-from . import bombd
+from . import bombd, fim_corrida, itens
 
 log = logging.getLogger("simserver")
 
@@ -28,7 +28,10 @@ TIPOS = {
     0x3C: "GameroomRequestStartEvent", 0x3F: "PlayerLeave", 0x40: "SyncObjectUpdate", 0x41: "SyncObjectRemove",
     0x43: "PlayerCreateInfo", 0x4A: "MessageReliableBlock", 0x14: "ReadyForEventStart", 0x37: "DownloadTracksComplete",
     0x38: "DownloadTracksFailed", 0x39: "ReadyForNisStart", 0x2F: "PlayerFinishedEvent", 0x30: "SpectatorInfo",
-    0x4D: "PostRaceVoteForTrack",
+    0x4D: "PostRaceVoteForTrack", 0x16: "EventResultsPreliminary", 0x17: "EventResultsFinal", 0x1A: "ItemCreate",
+    0x1B: "ItemDestroy", 0x1C: "ItemAcquire", 0x1D: "ItemRelease", 0x1E: "ItemDestroyBlock", 0x2A: "ItemAcquireFailed",
+    0x3B: "ItemCreateBlock", 0x18: "GenericGameplay", 0x13: "ItemHitPlayer", 0x0A: "ItemHitConfirm", 0x10: "ItemPlace",
+    0x11: "ItemRemove",
 }
 
 
@@ -84,7 +87,14 @@ OBJ_VOTE, OBJ_GAMEROOM, OBJ_SPECT, OBJ_AI, OBJ_GRID, OBJ_RACE = (0xEF3B09CF, 0x8
                                                                   0x01AFF699, 0x3910461C)
 # RoomState / RaceState / flags do jogador
 WAITING_MIN, READY, DOWNLOADING, COUNTING, RACE_IN_PROGRESS = 1, 2, 3, 4, 6
-RS_COUNTDOWN, RS_LOADING, RS_RACING, RS_NIS = 1, 2, 3, 6
+RS_COUNTDOWN, RS_LOADING, RS_RACING, RS_ESPERA_FIM, RS_POS, RS_NIS = 1, 2, 3, 4, 5, 6
+# Fim da corrida (passo 3): segundos de espera pelos outros depois do 1o a chegar (30 na tela + 5 para o resultado viajar),
+# tempo da tela de resultado/votacao, e quanto esperar a volta a sala antes de mandar a ordem explicita (mUpdateReason 6).
+FIM_ESPERA_S = float(os.environ.get("LBPK_FIM_ESPERA_S", "35"))
+POS_CORRIDA_S = float(os.environ.get("LBPK_POS_CORRIDA_S", "45"))
+VOLTA_FORCA_S = float(os.environ.get("LBPK_VOLTA_FORCA_S", "12"))
+OFS_PISTA, OFS_RAZAO, RAZAO_SALA = 4, 44, 6      # EventSettings: CreationId, UpdateReason; 6 -> gameroom (func_0063418C)
+ARQ_POS = os.environ.get("LBPK_GRAVA_POS", "")   # grava cada bloco de posicao (hora do servidor ms, NameUid, hex): tools/t267/suavidade.py
 F_READY, F_DL, F_NIS, F_EVENT = 1, 2, 4, 8
 
 
@@ -184,6 +194,16 @@ class Sala:
         self.min_humanos = int(os.environ.get("LBPK_MIN_HUMANOS", "1"))
         self.contagem_ms = int(os.environ.get("LBPK_CONTAGEM_MS", "15000"))
         self.race = event_settings(self.pista, self.min_humanos)
+        self.arbitro = itens.Arbitro()
+        self.voto = fim_corrida.Votacao()
+        self.zera_fim()
+        self.volta_ate = 0.0                    # monotonic: ate quando esperar a volta espontanea a sala (0 = ninguem a esperar)
+
+    def zera_fim(self) -> None:
+        self.resultados: dict = {}              # ownerUID -> (elemento XML, atributos)
+        self.enviou: set = set()                # addr de quem ja mandou o resultado
+        self.fim_em = 0.0                       # monotonic: fim do passo atual (espera dos outros / tela de resultado)
+        self.t_fim = self.t_pos = 0             # os mesmos instantes na hora do servidor, para o SpectatorInfo
 
     # dados dos objetos do servidor
     def d_gameroom(self) -> bytes:
@@ -191,7 +211,7 @@ class Sala:
         return struct.pack(">iiffBBi", self.estado, self.load_time, trava, trava, 0, 0, self.sessao_uid)
 
     def d_spect(self) -> bytes:
-        return struct.pack(">5i8I", self.race_state, 0, 3, 0, 0, *([0] * 8))
+        return struct.pack(">5i8I", self.race_state, 0, 3, self.t_fim, self.t_pos, *([0] * 8))
 
     def d_grid(self) -> bytes:
         uids = [u for u in self.uid.values() if u][:12]
@@ -199,7 +219,7 @@ class Sala:
 
     def iniciais(self) -> list:
         """(tipo, tag, dados) na ordem do construtor Competitive + RaceSettings (o servidor e o dono)."""
-        return [(OBJ_VOTE, "VotePackage", bytes(40)), (OBJ_GAMEROOM, "GameroomState", self.d_gameroom()),
+        return [(OBJ_VOTE, "VotePackage", self.voto.dados()), (OBJ_GAMEROOM, "GameroomState", self.d_gameroom()),
                 (OBJ_SPECT, "SpectatorInfo", self.d_spect()), (OBJ_AI, "AiInfo", bytes(160)),
                 (OBJ_GRID, "StartingGrid", self.d_grid()), (OBJ_RACE, "EventSettings", self.race)]
 
@@ -215,6 +235,7 @@ class SimServer:
         self.tipo = os.environ.get("LBPK_SALA_TIPO", "competitive")
         self.srv = None
         self._fim = threading.Event()
+        self._pos = open(ARQ_POS, "a", encoding="ascii", buffering=1) if ARQ_POS else None
 
     def _sala(self, c) -> Sala:
         k = c.jogo or "?"
@@ -250,9 +271,11 @@ class SimServer:
         while not self._fim.wait(0.1):
             with self.srv._trava:
                 for sala in list(self.salas.values()):
-                    if sala.tipo == "competitive" and sala.membros:
+                    if sala.membros:
                         try:
-                            self._sim(self.srv, sala)
+                            self._itens(self.srv, sala, sala.arbitro.vencidos(time.monotonic()))
+                            if sala.tipo == "competitive":
+                                self._sim(self.srv, sala)
                         except Exception:      # noqa: BLE001 - o tick nao pode morrer
                             log.exception("tick da sala %s", sala.nome)
 
@@ -262,6 +285,8 @@ class SimServer:
         sala.espera_desde = time.monotonic()
         sala.load_time = 0
         sala.race_state = 0
+        if estado == DOWNLOADING:
+            sala.arbitro.zera()                 # a pista nova registra os itens dela
         if estado <= READY:
             for k in sala.flags:
                 sala.flags[k] &= F_READY
@@ -281,6 +306,61 @@ class SimServer:
         sala.race_state = rs
         sala.espera_desde = time.monotonic()
         self._sync(srv, sala, OBJ_SPECT, sala.d_spect())
+
+    # --- fim da corrida (passo 3) ---
+    def _fim_da_corrida(self, srv, sala: Sala) -> None:
+        """Racing/WaitingForRaceEnd -> PostRace -> gameroom. Chamado a cada tick com a corrida em andamento."""
+        agora = time.monotonic()
+        if sala.race_state in (RS_RACING, RS_ESPERA_FIM):
+            todos = bool(sala.enviou) and all(c.addr in sala.enviou for c in sala.membros)
+            if not todos and not (sala.race_state == RS_ESPERA_FIM and agora >= sala.fim_em):
+                return
+            hora = bombd.server_time()
+            ordem = fim_corrida.ordena(sala.resultados)
+            log.info("sala %s: resultado final de %d/%d jogador(es), %d linha(s), ordem %s", sala.nome, len(sala.enviou),
+                     len(sala.membros), len(ordem), ["%08x %s%% %s" % (u, sala.resultados[u][1].get("percentComplete"),
+                                                                     sala.resultados[u][1].get("eventScore")) for u in ordem])
+            msg = monta(fim_corrida.T_FINAL, SIM_UID, fim_corrida.final(SIM_UID, sala.resultados, hora, POS_CORRIDA_S))
+            sala.seed = random.getrandbits(31)
+            for d in sala.membros:
+                self._manda(srv, d, msg)
+                self._manda(srv, d, monta(T_SEED, SIM_UID, struct.pack(">i", sala.seed)))
+            sala.fim_em = agora + POS_CORRIDA_S
+            sala.t_pos = _i32(hora + int(POS_CORRIDA_S * 1000))
+            self._race(srv, sala, RS_POS)
+            sala.voto.abre(sala.pista, PISTAS_VOTAVEIS)
+            log.info("sala %s: votacao aberta %s", sala.nome, sala.voto.pistas)
+            self._sync(srv, sala, OBJ_VOTE, sala.voto.dados())
+            return
+        if sala.race_state != RS_POS:
+            return
+        if sala.voto.estado == 1 and agora >= sala.fim_em - 1.0:
+            votos = len(sala.voto.votos)
+            sala.pista = sala.voto.fecha()
+            sala.race = sala.race[:OFS_PISTA] + struct.pack(">i", sala.pista) + sala.race[OFS_PISTA + 4:]
+            log.info("sala %s: proxima pista %d (%d voto(s))", sala.nome, sala.pista, votos)
+            self._sync(srv, sala, OBJ_RACE, sala.race)
+            self._sync(srv, sala, OBJ_VOTE, sala.voto.dados())
+        if agora >= sala.fim_em:
+            sala.zera_fim()
+            sala.volta_ate = agora + VOLTA_FORCA_S
+            self._muda(srv, sala, WAITING_MIN)
+
+    def _volta(self, srv, sala: Sala) -> None:
+        """Quem nao voltou sozinho a sala no prazo recebe a ordem (as regras da corrida com mUpdateReason = 6), uma vez."""
+        if not sala.volta_ate or time.monotonic() < sala.volta_ate:
+            return
+        sala.volta_ate = 0.0
+        dados = sala.race[:OFS_RAZAO] + struct.pack(">i", RAZAO_SALA) + sala.race[OFS_RAZAO + 4:]
+        for d in sala.membros:
+            if not sala.flags.get(d.addr, 0) & F_READY:
+                log.warning("sala %s: %s nao voltou em %d s; mando voltar", sala.nome, d.addr, VOLTA_FORCA_S)
+                self._manda(srv, d, self._upd(sala.guid[OBJ_RACE], dados))
+
+    def _itens(self, srv, sala: Sala, msgs: list) -> None:
+        for tipo, carga in msgs:
+            for d in sala.membros:
+                self._manda(srv, d, monta(tipo, SIM_UID, carga))
 
     def _todos(self, sala: Sala, f: int) -> bool:
         if all(sala.flags.get(c.addr, 0) & f for c in sala.membros):
@@ -311,6 +391,8 @@ class SimServer:
         uid = sala.uid.pop(c.addr, None)
         if uid is not None:
             sala.estados.pop(uid, None)
+        sala.voto.votos.pop(c.addr, None)
+        sala.enviou.discard(c.addr)
         for pid in sala.info_de.pop(c.addr, ()):
             sala.infos.pop(pid, None)
         dele = [g for g, dono in sala.dono_obj.items() if dono == c.addr]
@@ -318,7 +400,7 @@ class SimServer:
             del sala.dono_obj[g]
             sala.objetos.pop(g, None)
         return {"nome": getattr(c, "nome", "") or "", "objetos": dele,
-                "grid_aberto": sala.tipo == "competitive" and sala.estado < RACE_IN_PROGRESS}
+                "itens": sala.arbitro.saiu(uid or 0), "grid_aberto": sala.tipo == "competitive" and sala.estado < RACE_IN_PROGRESS}
 
     def _avisos_de_saida(self, sala: Sala, recibo: dict) -> list[bytes]:
         """Fase 2a (sem rede): as mensagens que CADA sobrevivente recebe, nesta ordem: o que sumiu com ele
@@ -354,12 +436,14 @@ class SimServer:
         for destino in list(sala.membros):
             for msg in avisos:
                 self._manda(srv, destino, msg)
+        self._itens(srv, sala, recibo["itens"])
         if recibo["grid_aberto"]:
             self._regrid(srv, sala)
 
     def _sim(self, srv, sala: Sala) -> None:
         agora = bombd.server_time()
         if sala.estado < RACE_IN_PROGRESS:
+            self._volta(srv, sala)
             prontos = sum(1 for c in sala.membros if sala.flags.get(c.addr, 0) & F_READY)
             tem_min = prontos >= sala.min_humanos
             if tem_min and sala.estado <= WAITING_MIN:
@@ -381,7 +465,10 @@ class SimServer:
             for d in sala.membros:
                 self._manda(srv, d, monta(T_EVENT_START, SIM_UID, struct.pack(">i", _i32(agora + 5000))))
                 sala.flags[d.addr] = 0
+            sala.zera_fim()
             self._race(srv, sala, RS_RACING)
+        else:
+            self._fim_da_corrida(srv, sala)
 
     def _bulk(self, srv, sala: Sala) -> None:
         corpo = struct.pack(">i", len(sala.estados)) + b"".join(sala.estados.values())
@@ -440,11 +527,38 @@ class SimServer:
             self.vistos[k] = self.vistos.get(k, 0) + 1
             if self.vistos[k] <= 4:
                 log.info("%s (%s) -> anfitriao: %s de %08x, %d B: %s", c.addr, "0x66" if confiavel else "0x65", k,
-                         rem, len(carga), (carga if tipo == T_CREATE_INFO else carga[:64]).hex())
+                         rem, len(carga), (carga if tipo in (T_CREATE_INFO, 0x16) else carga[:64]).hex())
             try:
                 self._trata(srv, sala, c, tipo, rem, carga, bruto)
             except (struct.error, IndexError) as e:
                 log.warning("%s: %s mal formado (%s)", c.addr, k, e)
+
+    def _chegada(self, srv, sala: Sala, c, tipo: int, rem: int, carga: bytes, bruto: bytes) -> None:
+        if tipo == fim_corrida.T_CHEGOU:
+            log.info("sala %s: %08x chegou (PlayerFinishedEvent %s)", sala.nome, rem, carga[:24].hex())
+            for d in self._outros(sala, c):
+                self._manda(srv, d, bruto)
+            if sala.race_state == RS_RACING:
+                sala.fim_em = time.monotonic() + FIM_ESPERA_S
+                sala.t_fim = _i32(bombd.server_time() + int(max(0.0, FIM_ESPERA_S - 5) * 1000))
+                self._race(srv, sala, RS_ESPERA_FIM)
+        elif tipo == fim_corrida.T_PARCIAL:
+            if sala.race_state not in (RS_RACING, RS_ESPERA_FIM):
+                log.info("sala %s: resultado de %08x fora de hora (RaceState %d)", sala.nome, rem, sala.race_state)
+                return
+            novos = fim_corrida.le_parcial(carga)
+            log.info("sala %s: resultado de %08x: %s", sala.nome, rem, [el for el, _ in novos.values()])
+            # cada jogador vale para o proprio kart; linha de outro dono so entra se ninguem a mandou
+            for u, r in novos.items():
+                if u == rem or u not in sala.resultados:
+                    sala.resultados[u] = r
+            sala.enviou.add(c.addr)
+        elif len(carga) == 4:
+            pista = struct.unpack(">i", carga)[0]
+            ok = sala.voto.vota(c.addr, pista)
+            log.info("sala %s: voto de %08x na pista %d%s", sala.nome, rem, pista, "" if ok else " (ignorado)")
+            if ok:
+                self._sync(srv, sala, OBJ_VOTE, sala.voto.dados())
 
     def _trata(self, srv, sala: Sala, c, tipo: int, rem: int, carga: bytes, bruto: bytes) -> None:
         if rem and c.addr not in sala.uid:
@@ -457,6 +571,12 @@ class SimServer:
             log.info("sala %s: %s de %08x (flags %d)", sala.nome, nome(tipo), rem, sala.flags[c.addr])
             if tipo == T_READY:
                 self._bulk(srv, sala)
+            return
+        if tipo in itens.TIPOS_ITEM:
+            self._itens(srv, sala, sala.arbitro.trata(tipo, carga, time.monotonic()))
+            return
+        if sala.tipo == "competitive" and tipo in (fim_corrida.T_CHEGOU, fim_corrida.T_PARCIAL, fim_corrida.T_VOTO):
+            self._chegada(srv, sala, c, tipo, rem, carga, bruto)
             return
         if tipo == T_EVENT_SETTINGS and sala.tipo == "competitive":
             if len(carga) >= 0x44:
@@ -496,6 +616,8 @@ class SimServer:
                 sala.estados[rem] = carga[4:29]
             self._bulk(srv, sala)
         elif tipo == T_UNREL:
+            if self._pos:
+                self._pos.write(f"{time.perf_counter() * 1000:.1f}\t{bombd.server_time()}\t{rem:08x}\t{carga.hex()}\n")
             for d in self._outros(sala, c):
                 srv.envia_jogo_nc(d, bruto, remetente=0xFE, destino=DESTINO_NC)
         elif tipo in (T_SYNC_C, T_SYNC_U, T_SYNC_R):

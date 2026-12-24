@@ -984,6 +984,7 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
             for txt, style in (
                     ("Resolução interna e filtro: mais alto = mais nítido, exige uma placa de vídeo mais forte. "
                      "720p (1x) é o que os testes do port usam; 1440p e 4K ainda foram pouco testados no Karting.", "Muted.TLabel"),
+                    ("Limite de quadros: gasta menos CPU; em tela acima de 60 Hz fica menos fluido.", "Muted.TLabel"),
                     ("Mostrar fps: o contador também aparece no título da janela. No jogo, F9 liga e desliga o painel "
                      "e F3 abre o menu do port (as mudanças de lá também ficam salvas aqui).", "Muted.TLabel"),
                     ("As opções de desempenho ficam em Avançado.", "Muted.TLabel")):

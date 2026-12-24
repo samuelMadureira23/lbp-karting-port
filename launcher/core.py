@@ -425,6 +425,14 @@ def _montar_steps(st, gdir, log, progress, step, at, confirm):
 
 
 def _shaders_step(st, log, progress, step):
+    """Pré-compila o que der e, por fim, garante o arquivo único de shaders (T-421), que não depende do resultado do preparo."""
+    import shader_pack
+    _precompila(st, log, progress, step)
+    if exe_path().is_file():
+        shader_pack.garante(exe_path(), shader_env(st), log, logs=logs_dir())
+
+
+def _precompila(st, log, progress, step):
     """Gancho dos shaders: com o exe do port e a opção --precompile-shaders pré-compila; senão pula sem erro."""
     import shader_cache
     exe = exe_path()

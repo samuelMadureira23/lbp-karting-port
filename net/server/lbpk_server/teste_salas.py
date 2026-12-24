@@ -204,6 +204,100 @@ def main() -> int:
     confere(sala.race_state == RS_RACING, "chega a Racing")
     confere(gm._fechada(JOGO), "gamemanager ve a sala fechada (lista com __JOIN_MODE=CLOSED, joinGame -> gameFull)")
 
+    print("4b) itens (passo 3): quem pede recebe a resposta; um dono por vez; o prazo devolve o item")
+    ca, cb = sala.membros[0], sala.membros[1]
+    ua, ub = 0xBB56DC58, 0xD74759F0
+    sala.uid[ca.addr], sala.uid[cb.addr] = ua, ub
+
+    def recebe(c, tipo, carga, uid):
+        srv.enviadas.clear()
+        with srv._trava:
+            sim(srv, c, True, monta(tipo, uid, carga))
+
+    bloco = struct.pack(">4I2I", 2, 0, 0, 0, 0x447A4355, 0x31611C50)
+    recebe(ca, 0x3B, bloco, ua)
+    confere(srv.de_tipo(ca.addr, 0x3B) and srv.de_tipo(cb.addr, 0x3B), "bloco de itens registrado e confirmado aos dois")
+    recebe(cb, 0x3B, bloco, ub)
+    confere(not srv.enviadas, "o mesmo bloco de novo nao cria nada")
+    pega_a = bytes.fromhex("00000000447a4355bb56dc58000007d00000000000000000")     # 0x1C real do run o5a-st2
+    pega_b = bytes.fromhex("00000000447a4355d74759f0000007d00000000000000000")
+    recebe(ca, 0x1C, pega_a, ua)
+    confere(srv.de_tipo(ca.addr, 0x1C) == [(ca.addr, 0x1C, pega_a)] and bool(srv.de_tipo(cb.addr, 0x1C)),
+            "quem pegou o item recebe a confirmacao (antes so o outro recebia)")
+    recebe(cb, 0x1C, pega_b, ub)
+    confere(bool(srv.de_tipo(cb.addr, 0x2A)) and not srv.de_tipo(cb.addr, 0x1C), "item com dono: recusado")
+    solta = sala.arbitro.vencidos(time.monotonic() + 3)
+    confere(len(solta) == 1 and solta[0][0] == 0x1D and struct.unpack(">6I", solta[0][1])[:3] == (0, 0x447A4355, ua),
+            "passado o prazo de 2 s o servidor solta o item")
+    recebe(cb, 0x1C, pega_b, ub)
+    confere(bool(srv.de_tipo(cb.addr, 0x1C)), "solto, o outro pega")
+    recebe(cb, 0x1D, struct.pack(">6I", 1, 0x717469D4, 0, 0, 0, 0), ub)
+    confere(not srv.enviadas, "soltar item sem dono nao gera aviso")
+
+    print("4c) chegada, resultado, votacao e volta a sala (passo 3)")
+
+    def parcial(uid, linhas):
+        xml = b'<?xml version="1.0"?>\n' + b"".join(b"\n" + x.encode() for x in linhas) + bytes(1)
+        return struct.pack(">Iif", uid, 0, 0.0) + struct.pack(">I", len(xml)) + xml + struct.pack(">I", 1) + bytes(1)
+
+    def linha(uid, tempo, feito=1.0):
+        return (f'<EventResult ownerUID="{uid}" RaceUID="7" percentComplete="{feito}" eventScore="{tempo}" '
+                'scoreSortField="raceTimeScore" scoreSortOrder="ascending"></EventResult>')
+
+    recebe(cb, 0x2F, struct.pack(">I", ub), ub)
+    confere(sala.race_state == simserver.RS_ESPERA_FIM and bool(srv.de_tipo(ca.addr, 0x2F)) and sala.t_fim != 0,
+            "o 1o a chegar avisa os outros e comeca a espera")
+    recebe(cb, 0x16, parcial(ub, [linha(ub, 91.5)]), ub)
+    confere(not srv.de_tipo(ca.addr, 0x16), "o resultado parcial nao e repassado")
+    srv.enviadas.clear()
+    sim._sim(srv, sala)
+    confere(not srv.de_tipo(ca.addr, 0x17), "sem o resultado do outro, espera")
+    recebe(ca, 0x16, parcial(ua, [linha(ua, 88.25), linha(ub, 1.0)]), ua)
+    srv.enviadas.clear()
+    sim._sim(srv, sala)
+    fa, fb = srv.de_tipo(ca.addr, 0x17), srv.de_tipo(cb.addr, 0x17)
+    confere(len(fa) == 1 and len(fb) == 1 and fa[0][2] == fb[0][2], "o mesmo resultado final para os dois")
+    xml, j = simserver.fim_corrida._texto(fa[0][2], 12)
+    confere(0 < xml.find(f'ownerUID="{ua}"') < xml.find(f'ownerUID="{ub}"') and 'eventScore="91.5"' in xml,
+            "ordem pelo tempo; o tempo de cada um e o que ele mesmo mandou")
+    confere(simserver.fim_corrida._texto(fa[0][2], j)[0] == "destGameroom", "destino: a sala")
+    confere(sala.race_state == simserver.RS_POS and sala.voto.estado == 1 and len(sala.voto.pistas) == 4
+            and len(sala.voto.dados()) == 40, "tela de resultado com 4 pistas para votar")
+    alvo = sala.voto.pistas[2]
+    recebe(ca, 0x4D, struct.pack(">i", alvo), ua)
+    recebe(cb, 0x4D, struct.pack(">i", 1), ub)
+    confere(sala.voto.votos == {ca.addr: alvo}, "voto valido conta; pista fora da lista nao")
+    sala.fim_em = time.monotonic() - 0.1
+    srv.enviadas.clear()
+    sim._sim(srv, sala)
+    confere(sala.pista == alvo and struct.unpack_from(">i", sala.race, 4)[0] == alvo and sala.voto.estado == 2,
+            "a mais votada vira a proxima pista")
+    confere(sala.estado == simserver.WAITING_MIN and sim.aberta(JOGO), "sala de volta ao lobby e aberta")
+    sala.flags[ca.addr] = F_READY
+    sala.volta_ate = time.monotonic() - 0.1
+    srv.enviadas.clear()
+    sim._sim(srv, sala)
+    ordem = [struct.unpack_from(">i", x[2], 8 + 44)[0] for x in srv.de_tipo(cb.addr, 0x40)
+             if struct.unpack_from(">i", x[2])[0] == sala.guid[simserver.OBJ_RACE]]
+    confere(6 in ordem and not srv.de_tipo(ca.addr, 0x40), "so quem nao voltou recebe a ordem de voltar (razao 6)")
+    for c in sala.membros:
+        sala.flags[c.addr] = F_READY
+    for _ in range(3):
+        sim._sim(srv, sala)
+    confere(sala.estado == simserver.DOWNLOADING and not sala.arbitro.itens, "2a corrida comeca a carregar, itens zerados")
+    for c in sala.membros:
+        sala.flags[c.addr] |= F_DL
+    sim._sim(srv, sala)
+    sala.load_time = simserver._i32(bombd.server_time() - 1)
+    sim._sim(srv, sala)
+    for c in sala.membros:
+        sala.flags[c.addr] = F_NIS | F_EVENT
+    sim._sim(srv, sala)
+    sim._sim(srv, sala)
+    confere(sala.race_state == RS_RACING and not sala.resultados and not sala.enviou, "2a corrida larga, sem resto da 1a")
+    r = {1: ("a", {"percentComplete": "0.4"}), 2: ("b", {"percentComplete": "0.9"}), 3: ("c", {"percentComplete": "1", "eventScore": "9"})}
+    confere(simserver.fim_corrida.ordena(r) == [3, 2, 1], "quem nao terminou fica atras, por distancia")
+
     print("5) todos saem: a sala fecha sozinha e a proxima entrada abre uma nova")
     for c in list(sala.membros):
         with srv._trava:

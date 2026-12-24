@@ -101,6 +101,9 @@ EN = {
     "Shaders: este executável não pré-compila; o jogo compila jogando.": "Shaders: this executable does not precompile; the game compiles while playing.",
     "Shaders: falta o ELF do jogo decriptado; o jogo compila jogando.": "Shaders: the decrypted game ELF is missing; the game compiles while playing.",
     "Shaders: preparo incompleto (falta a tabela de combinações); o que faltar é compilado jogando.": "Shaders: preparation incomplete (the table of combinations is missing); the rest is compiled while playing.",
+    "Shaders: o arquivo único não foi criado; o jogo usa os arquivos soltos.": "Shaders: the single file was not created; the game uses the separate files.",
+    "Shaders: arquivo único pronto.": "Shaders: single file ready.",
+    "Shaders: arquivo único criado; ele enche enquanto se joga.": "Shaders: single file created; it fills up while you play.",
     "Shaders: biblioteca já pronta para este executável e estes arquivos do jogo.": "Shaders: library already ready for this executable and these game files.",
     "Shaders: pré-compilando (só na 1ª vez, ou ao trocar de executável)...": "Shaders: precompiling (first time only, or when the executable changes)...",
     "o ELF decriptado não é o da 1.20": "the decrypted ELF is not the 1.20 one",
@@ -258,4 +261,6 @@ EN.update({
 for arrow in "↑↓←→":
     EN["Analógico dir. " + arrow] = "Right stick " + arrow
     EN["Analógico esq. " + arrow] = "Left stick " + arrow
-EN.update({"Limite de quadros": "Frame rate limit", "Sem limite": "Unlimited"})
+EN.update({"Limite de quadros": "Frame rate limit", "Sem limite": "Unlimited",
+           "Limite de quadros: gasta menos CPU; em tela acima de 60 Hz fica menos fluido.":
+               "Frame rate limit: uses less CPU, but looks less smooth on displays above 60 Hz."})

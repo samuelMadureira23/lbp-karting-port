@@ -3,8 +3,8 @@
 Guia curto para duas pessoas correrem juntas, cada uma no seu PC. O servidor é o nosso (`net/server`) e roda no PC de
 quem hospeda. Nada passa por servidor da Sony nem por servidor de fora: só pela rede do Radmin (IPs `26.x.x.x`).
 
-**Estado:** dois jogos no mesmo PC já correm juntos pelo IP Radmin (sala, contagem, largada e corrida). Ainda falta: ver os karts um do outro andando na pista (sincronia de posição) e o fim da
-corrida (resultado, votação da próxima pista). Entre dois PCs ainda não foi testado.
+**Estado:** com dois jogos no mesmo PC, a corrida vai do começo ao fim: cada um vê o kart do outro, os dois pegam itens, a tela de resultado mostra a
+mesma ordem, e a sala larga outra corrida sozinha. **Entre dois PCs ainda não foi testado.** A v0.1.1-exp4 ainda leva o servidor antigo, sem o fim de corrida.
 
 ## 1. O que cada um precisa
 
@@ -96,8 +96,8 @@ corrida (resultado, votação da próxima pista). Entre dois PCs ainda não foi 
     reconhecido, com o mesmo nick e número de jogador;
   - a sala e a corrida em curso se perdem: todos voltam ao pod e entram de novo no Quick Play;
   - um login parado há mais de 24 h é esquecido.
-- **Ainda não existe fim de corrida:** a sala fica em corrida até todos saírem. Para outra corrida, todos saem para o
-  pod e entram de novo no Quick Play.
+- **Fim de corrida:** quando o primeiro cruza a linha, os outros têm 30 s para chegar; quem não chega sai como DNF. O resultado fica
+  45 s na tela, com a votação da próxima pista, e a sala larga de novo sozinha.
 
 ## 7. Se não entrar
 
