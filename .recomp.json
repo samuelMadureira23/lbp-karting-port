@@ -1,13 +1,15 @@
 {
   "$schema": "https://recomp.fyi/schema/v1.json",
   "game": "LittleBigPlanet Karting",
+  "wikidata": "Q3256645",
   "system": "PS3",
   "type": "recomp",
+  "project": "LBP Karting PC port",
   "status": "playable",
   "targets": ["Windows"],
   "toolchain": "Ps3recomp",
   "approach": "Static recompilation of the PS3 EBOOT to native x64, with a native D3D12 renderer and a launcher that builds the port from your own copy of the game.",
-  "original": {"region": "US", "revision": "1.20 update", "serial": "NPUA80848"},
-  "links": ["https://github.com/samuelMadureira23/lbp-karting-port/releases"],
+  "original": {"region": "USA", "revision": "1.20 update", "serial": "NPUA80848"},
+  "links": [{"label": "Releases", "url": "https://github.com/samuelMadureira23/lbp-karting-port/releases"}],
   "notes": "Experimental. You need your own copy of the US digital game (NPUA80848) with its license and the 1.20 update; the disc is not supported. Only one track has been tested in depth. No game files are distributed."
 }
