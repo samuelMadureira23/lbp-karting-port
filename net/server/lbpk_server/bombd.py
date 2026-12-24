@@ -393,8 +393,13 @@ class GameManagerHandler(_Handler):
     # 87659 no EBOOT 1.20). Diferente (ou ausente = "UNKNOWN") -> liga a trava que descarta TODA NetMessage que
     # chega (o jogo fica no LOADING). LBPK_COMM_CHECKSUM troca o valor para outra versao do jogo.
     COMM_CHECKSUM = os.environ.get("LBPK_COMM_CHECKSUM", "87659")
+    # SERVER_TYPE (T-267 passo 2, RE do EBOOT 1.20): fora do Pod o cliente so manda a posicao do proprio kart (KartNetState
+    # 0x02, func_0071DBC0, a cada 0,1 s) se este atributo da sessao for "competitive" (func_0063352C, chamada em
+    # func_0071E6B0). Sem ele os dois correm e nenhum ve o outro. LBPK_SERVER_TYPE=nenhum volta ao comportamento antigo.
+    SERVER_TYPE = os.environ.get("LBPK_SERVER_TYPE", "competitive")
     JOGO_ATRIBUTOS = (("__MAX_PLAYERS", "8"), ("__IS_RANKED", "0"), ("__JOIN_MODE", "OPEN"), ("__MM_MODE_G", "OPEN"),
-                      ("COMM_CHECKSUM", COMM_CHECKSUM))
+                      ("COMM_CHECKSUM", COMM_CHECKSUM)) + (
+                          () if SERVER_TYPE == "nenhum" else (("SERVER_TYPE", SERVER_TYPE),))
 
     @classmethod
     def _atributos_b64(cls, atributos) -> str:

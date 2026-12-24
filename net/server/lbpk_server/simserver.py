@@ -60,6 +60,9 @@ def monta(tipo: int, remetente: int, carga: bytes) -> bytes:
 
 SIM_UID = 0xCA325F81          # StringHashU32("SimServer") (CRC-32 MSB, init FFFFFFFF, sem xor final)
 DESTINO_SRV = 0x02            # byte [2] dos 0x66 que o servidor manda (o cliente manda 0xFE)
+# destino dos 0x65 repassados (posicao dos karts): 0xFFFF = todos; LBPK_DESTINO_NC=jogador usa o id do proprio cliente
+_NC = os.environ.get("LBPK_DESTINO_NC", "0xFFFF")
+DESTINO_NC = None if _NC == "jogador" else int(_NC, 0)
 T_SEED, T_CREATE_INFO, T_STATE, T_BULK = 0x35, 0x43, 0x19, 0x34
 T_UNREL, T_REL, T_SYNC_C, T_SYNC_U, T_SYNC_R = 0x2B, 0x4A, 0x2D, 0x40, 0x41
 T_PLAYER_LEAVE = 0x3F          # PlayerLeave: i32 LeaveReason (0 Generic) + nome (u32 tamanho+1, ASCII, NUL) -- spec Bombd
@@ -494,7 +497,7 @@ class SimServer:
             self._bulk(srv, sala)
         elif tipo == T_UNREL:
             for d in self._outros(sala, c):
-                srv.envia_jogo_nc(d, bruto, remetente=0xFE, destino=0xFFFF)
+                srv.envia_jogo_nc(d, bruto, remetente=0xFE, destino=DESTINO_NC)
         elif tipo in (T_SYNC_C, T_SYNC_U, T_SYNC_R):
             j = 0
             if tipo == T_SYNC_C:

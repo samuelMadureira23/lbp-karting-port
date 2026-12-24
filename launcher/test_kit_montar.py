@@ -129,6 +129,24 @@ class EtapasTests(Base):
         self.assertEqual(self.cmds[0][2:], ["--ps3recomp", str(self.P["sdk"]), "--saida", str(self.P["wwise"])])
         self.assertEqual(self.cmds[1][2:], ["--ps3recomp", str(self.P["sdk"]), "--eboot", "ELF.elf", "--saida",
                                             str(self.P["tarefas"]), "--twin", "11,20"])      # as do int44 (T-423)
+        self.assertEqual(len(self.cmds), 2)                 # SDK sem a ECC4 nativa: nenhum gancho
+        nat = self.P["sdk"] / "runtime" / "spu" / "native"
+        nat.mkdir(parents=True, exist_ok=True)
+        (nat / "ecc4_cull.c").write_text("", encoding="utf-8")
+        with patch.object(kit, "_run", self.gravador(efeito)):
+            with self.assertRaises(kit.MontarError):        # SDK com ela e pacote sem a ferramenta: para, em vez de sair sem o ganho
+                kit.step_spu_tarefas(self.P, "ELF.elf", lambda *_: None, None, None)
+        shutil.rmtree(self.P["tarefas"])
+        (self.root / "tools" / "spu60").mkdir(parents=True)
+        (self.root / "tools" / "spu60" / "ecc4_ganchos.py").write_text("", encoding="utf-8")
+        n = len(self.cmds)
+
+        def efeito2(cmd, env):
+            if Path(cmd[1]).name == "lift_spu_tarefas.py":
+                efeito(cmd, env)
+        with patch.object(kit, "_run", self.gravador(efeito2)):
+            kit.step_spu_tarefas(self.P, "ELF.elf", lambda *_: None, None, None)
+        self.assertEqual(self.cmds[n + 1][1:], [str(self.root / "tools" / "spu60" / "ecc4_ganchos.py"), str(self.P["tarefas"] / "lifted_rt")])
         self.assertTrue(kit._outputs_ok("spu_wwise", self.P))
         self.assertTrue(kit._outputs_ok("spu_tarefas", self.P))
 

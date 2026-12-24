@@ -99,6 +99,8 @@ EN = {
     "ELF 1.20 já pronto e conferido.": "ELF 1.20 already prepared and verified.",
     "Shaders: o executável do port ainda não existe; pré-compilação fica para quando ele existir.": "Shaders: the port executable does not exist yet; precompiling waits for it.",
     "Shaders: este executável não pré-compila; o jogo compila jogando.": "Shaders: this executable does not precompile; the game compiles while playing.",
+    "Shaders: falta o ELF do jogo decriptado; o jogo compila jogando.": "Shaders: the decrypted game ELF is missing; the game compiles while playing.",
+    "Shaders: preparo incompleto (falta a tabela de combinações); o que faltar é compilado jogando.": "Shaders: preparation incomplete (the table of combinations is missing); the rest is compiled while playing.",
     "Shaders: biblioteca já pronta para este executável e estes arquivos do jogo.": "Shaders: library already ready for this executable and these game files.",
     "Shaders: pré-compilando (só na 1ª vez, ou ao trocar de executável)...": "Shaders: precompiling (first time only, or when the executable changes)...",
     "o ELF decriptado não é o da 1.20": "the decrypted ELF is not the 1.20 one",

@@ -1,23 +1,35 @@
 """Gancho do cache de shaders (T-015; molde do All-Stars T-266/T-514).
 
-O Karting traz 239 pares de shader Cg já compilados para o RSX em USRDIR/DATA/SHADERS (.cgv vértice, .cgf fragmento).
-O compilador/tradutor do port ainda não existe: aqui fica só o que o launcher precisa para quando existir.
-- Pasta: <pasta do exe>/shadercache/. Pronto = existe 'ready-<SHA-256 do exe>.txt' com a identidade das fontes.
+O Karting traz os shaders Cg já compilados para o RSX em USRDIR/DATA/SHADERS (.cgv, .cgf e os .TEMPLATE.BIN). O exe os lê do
+disco do próprio jogador, traduz e compila antes de jogar (T-359); aqui fica o que o launcher precisa para pedir isso.
+- Pasta: <pasta do exe>/shadercache/. Pronto = existe 'ready-<SHA-256 do exe>.txt' com a identidade das fontes, e o preparo
+  fez pelo menos 1 item (T-425: sem o ELF o exe fazia 0/0, saía com 0 e o marcador dizia "pronto").
+- O exe só lê os programas do disco se receber o ELF, e o que ele compila depende das chaves do jogo: o ambiente tem de ser o
+  mesmo do JOGAR (core.shader_env).
+- Opcionais, ao lado do exe ou em launcher/shaders/: lbpk_shaders.cfxt (que combinações de shader e estado o jogo usa: só
+  hashes e números) e lbpk_usados.lst (quais carregar primeiro). Sem a tabela o exe não sabe o que montar: o jogo compila
+  jogando, como antes.
+- O cache do build do Dono (build-dono*) nunca é preparado por aqui (scripts/preparar_dono.py).
 - Identidade das fontes = SHA-256 de cada .cgv/.cgf do jogo do usuário + versão. Exe novo (outro SHA) ou shaders
   diferentes (outro jogo/atualização) => marcador não confere => recompila sozinho. Lição do All-Stars: atualizar o
   launcher sem recompilar deixou a biblioteca incompleta (38 mil em vez de ~46 mil).
-- Pré-compilar: '<exe> --precompile-shaders' (stdout '[shc] precompile N/M' e '[shc] precompile done M/M'). Só exes que
+- Pré-compilar: '<exe> --precompile-shaders <ELF>' (stdout '[shc] precompile N/M' e '[shc] precompile done M/M'). Só exes que
   tiverem a opção (o texto aparece no exe) pré-compilam; nos outros o JOGAR segue como antes.
 """
 import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
 SHC_FLAG = "--precompile-shaders"
 _SHC_RE = re.compile(r"\[shc\] precompile (?:done )?(\d+)/(\d+)")
+_DONE_RE = re.compile(r"\[shc\] precompile done (\d+)/(\d+)")
+TABELA, USADOS = "lbpk_shaders.cfxt", "lbpk_usados.lst"
+MARCA = 2                                   # versão do marcador: os da 1 podem ser de um preparo 0/0 e não valem mais
+NADA_FEITO = -1                             # precompile(): o exe saiu com 0 sem preparar nada
 HIDDEN_CMD = {"creationflags": 0x08000000} if os.name == "nt" else {}        # CREATE_NO_WINDOW
 
 
@@ -52,18 +64,39 @@ def marker(exe, hasher=sha256_file):
     return cache_dir(exe) / f"ready-{hasher(exe)}.txt"
 
 
+def dado(exe, nome):
+    """Arquivo opcional do preparo: ao lado do exe ou em launcher/shaders/. None = não veio."""
+    for d in (Path(exe).parent, Path(__file__).resolve().parent / "shaders"):
+        if (d / nome).is_file():
+            return d / nome
+    return None
+
+
+def do_dono(exe):
+    return Path(exe).resolve().parent.name.lower().startswith("build-dono")
+
+
+def _marca(exe, identity, itens, hasher=sha256_file):
+    """O que o marcador guarda. A tabela entra: quando ela chegar (ou mudar), o preparo é refeito."""
+    tab = dado(exe, TABELA)
+    return dict(identity, marca=MARCA, itens=int(itens), tabela=hasher(tab) if tab else "")
+
+
 def cache_ready(exe, identity, hasher=sha256_file):
     try:
-        return json.loads(marker(exe, hasher).read_text(encoding="utf-8")) == identity
-    except (OSError, ValueError):
+        m = json.loads(marker(exe, hasher).read_text(encoding="utf-8"))
+        return m.get("itens", 0) > 0 and m == _marca(exe, identity, m["itens"], hasher)
+    except (OSError, ValueError, AttributeError, TypeError):
         return False
 
 
-def mark_ready(exe, identity, hasher=sha256_file):
+def mark_ready(exe, identity, itens, hasher=sha256_file):
+    if itens <= 0:
+        raise ValueError("preparo sem nenhum item não é pronto")
     m = marker(exe, hasher)
     m.parent.mkdir(parents=True, exist_ok=True)
     tmp = m.with_name(m.name + ".tmp")
-    tmp.write_text(json.dumps(identity), encoding="utf-8")
+    tmp.write_text(json.dumps(_marca(exe, identity, itens, hasher)), encoding="utf-8")
     os.replace(tmp, m)
 
 
@@ -82,24 +115,39 @@ def parse_shc(line):
 
 def needs_precompile(exe, game_dir, version="01.20", hasher=sha256_file):
     """True se o exe sabe pré-compilar e o cache não confere com este exe + estes shaders."""
-    if not Path(exe).is_file() or not supports_precompile(exe):
+    if not Path(exe).is_file() or do_dono(exe) or not supports_precompile(exe):
         return False
     return not cache_ready(exe, shader_source_identity(game_dir, version), hasher)
 
 
-def precompile(exe, env, game_dir, version="01.20", progress=None, popen=subprocess.Popen, logs=None):
-    """Roda o exe com --precompile-shaders; progress(n, m) a cada linha '[shc]'. Grava o marcador se terminar com 0."""
+def precompile(exe, elf, env, game_dir, version="01.20", progress=None, popen=subprocess.Popen, logs=None):
+    """Roda o exe com --precompile-shaders <ELF>; progress(n, m) a cada linha '[shc]'. Grava o marcador só se terminar com 0 e
+    tiver preparado algo; devolve o código do exe, ou NADA_FEITO (0/0)."""
+    if do_dono(exe):
+        raise ValueError("o cache do build do Dono não é preparado pelo launcher")
+    exe, elf = Path(exe).resolve(), Path(elf).resolve()      # o exe roda na pasta dele: caminho relativo não abriria a tabela
     ident = shader_source_identity(game_dir, version)
+    env, tab, usados = dict(env), dado(exe, TABELA), dado(exe, USADOS)
+    if tab:
+        env.setdefault("RSX_CFX_TABLE", str(tab))
+    lista = cache_dir(exe) / "warm_used.lst"
+    if usados and not lista.exists():                 # a lista do próprio jogador, quando existe, vale mais
+        lista.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(usados, lista)
+    itens = 0
     logf = None
     if logs:
         Path(logs).mkdir(parents=True, exist_ok=True)
         logf = open(Path(logs) / "shaders.log", "w", encoding="utf-8", errors="replace")
     try:
-        p = popen([str(exe), SHC_FLAG], cwd=str(Path(exe).parent), env=env, stdout=subprocess.PIPE,
+        p = popen([str(exe), SHC_FLAG, str(elf)], cwd=str(Path(exe).parent), env=env, stdout=subprocess.PIPE,
                   stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **HIDDEN_CMD)
         for line in p.stdout:
             if logf:
                 logf.write(line)
+            fim = _DONE_RE.search(line)
+            if fim:
+                itens = int(fim.group(1))
             nm = parse_shc(line)
             if nm and progress:
                 progress(*nm)
@@ -107,6 +155,8 @@ def precompile(exe, env, game_dir, version="01.20", progress=None, popen=subproc
     finally:
         if logf:
             logf.close()
+    if code == 0 and itens <= 0:
+        return NADA_FEITO
     if code == 0:
-        mark_ready(exe, ident)
+        mark_ready(exe, ident, itens)
     return code

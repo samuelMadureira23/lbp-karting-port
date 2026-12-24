@@ -459,11 +459,17 @@ def step_spu_tarefas(P, elf, log, prog, lf):
           "--twin", SPU_TWIN], log, P["root"], env=env, logfile=lf)
     if not list((P["tarefas"] / "lifted_rt").glob("t353_register.c")):
         raise MontarError("o lift das tarefas SPU não gerou o t353_register.c")
+    if (P["sdk"] / "runtime" / "spu" / "native" / "ecc4_cull.c").is_file():
+        # T-411 (int46 em diante): sem estes ganchos o exe compila igual e a chave SPU_ECC4_NATIVE não faz nada.
+        gancho = P["root"] / "tools" / "spu60" / "ecc4_ganchos.py"
+        if not gancho.is_file():
+            raise MontarError("este pacote não tem tools/spu60/ecc4_ganchos.py")
+        _run([_py(), gancho, P["tarefas"] / "lifted_rt"], log, P["root"], logfile=lf)
 
 
 # as opções do build do Dono (int33 em diante: CMakeCache do build-dono / build-lbpk-semrpcs3b). O que o CMake do jogo liga
 # por padrão (PORT_NATIVE_HOT, PORT_SPU_TWINS, PORT_SPU_LEAN, PORT_PPU_CACHE...) não precisa ser repetido aqui. T-423: conferido contra o
-# CMakeCache do int44; PORT_CLOCK_WRAP também é OFF aqui porque o lift se chama recompiled_1.20-rpmf (o CMake só o liga no recompiled_1.20).
+# CMakeCache do int44 e do int48; PORT_CLOCK_WRAP também é OFF aqui porque o lift se chama recompiled_1.20-rpmf (o CMake só o liga no recompiled_1.20).
 BUILD_ENV = {"PORT_FASTMEM2": "ON", "PORT_VMX_NATIVE": "ON", "PORT_FASTMEM3": "3"}
 
 

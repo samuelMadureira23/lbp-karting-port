@@ -169,17 +169,124 @@ class Sintetico(unittest.TestCase):
         ident = sc.shader_source_identity(game)
         self.assertEqual(ident["count"], 2)
         self.assertTrue(sc.needs_precompile(exe, game))
-        sc.mark_ready(exe, ident)
+        sc.mark_ready(exe, ident, 5)
         self.assertFalse(sc.needs_precompile(exe, game))
         (shd / "A.CGF").write_bytes(b"f2")                              # outro jogo/atualização
         self.assertTrue(sc.needs_precompile(exe, game))
-        sc.mark_ready(exe, sc.shader_source_identity(game))
+        sc.mark_ready(exe, sc.shader_source_identity(game), 5)
         exe.write_bytes(b"MZ novo " + sc.SHC_FLAG.encode())              # exe novo
         self.assertTrue(sc.needs_precompile(exe, game))
         exe.write_bytes(b"MZ sem opcao")                                  # exe sem a opção: pula, não falha
         self.assertFalse(sc.needs_precompile(exe, game))
         self.assertEqual(sc.parse_shc("[shc] precompile 12/80"), (12, 80))
         self.assertIsNone(sc.parse_shc("outra linha"))
+
+    def _pc_shaders(self, saida, rc=0):
+        """Um PC de jogador de mentira: jogo, ELF, exe com a opção e um Popen que grava como foi chamado."""
+        import io
+        shd = self.tmp / "g" / "USRDIR" / "DATA" / "SHADERS"
+        shd.mkdir(parents=True)
+        (shd / "A.CGV").write_bytes(b"v1")
+        elf = self.tmp / "EBOOT_1.20.elf"
+        elf.write_bytes(b"x")
+        exe = self.tmp / "build" / core.EXE_NAME
+        exe.parent.mkdir()
+        exe.write_bytes(b"MZ --precompile-shaders")
+        vistos = []
+
+        class P:
+            def __init__(self, argv, env=None, **_kw):
+                vistos.append((argv, env))
+                self.stdout = io.StringIO(saida)
+
+            def wait(self):
+                return rc
+        return self.tmp / "g", elf, exe, vistos, P
+
+    def test_shaders_recebe_elf_e_0_de_0_nao_e_pronto(self):
+        """T-425: o exe recebe o ELF do jogador; 0/0 com código 0 não grava 'pronto' e o marcador antigo de um 0/0 não vale."""
+        import shader_cache as sc
+        game, elf, exe, vistos, popen = self._pc_shaders("[shc] precompile 0/0 (x)\n[shc] precompile done 0/0 (0.7 s)\n")
+        sc.cache_dir(exe).mkdir()
+        sc.marker(exe).write_text(json.dumps(sc.shader_source_identity(game)), encoding="utf-8")     # como o launcher antigo gravava
+        self.assertTrue(sc.needs_precompile(exe, game))
+        self.assertEqual(sc.precompile(exe, elf, {}, game, popen=popen), sc.NADA_FEITO)
+        self.assertEqual(vistos[0][0], [str(exe), "--precompile-shaders", str(elf)])
+        self.assertTrue(sc.needs_precompile(exe, game))
+        with self.assertRaises(ValueError):
+            sc.mark_ready(exe, sc.shader_source_identity(game), 0)
+
+    def test_shaders_tabela_e_lista_opcionais(self):
+        import shader_cache as sc
+        game, elf, exe, vistos, popen = self._pc_shaders("[shc] precompile 3/9\n[shc] precompile done 9/9 (5 s)\n")
+        self.assertEqual(sc.precompile(exe, elf, {}, game, popen=popen), 0)
+        self.assertNotIn("RSX_CFX_TABLE", vistos[0][1])
+        self.assertFalse(sc.needs_precompile(exe, game))
+        (exe.parent / sc.TABELA).write_bytes(b"CFXT")                    # a tabela chegou numa atualização: refaz
+        (exe.parent / sc.USADOS).write_text("a\n", encoding="utf-8")
+        self.assertTrue(sc.needs_precompile(exe, game))
+        self.assertEqual(sc.precompile(exe, elf, {}, game, popen=popen), 0)
+        self.assertEqual(vistos[1][1]["RSX_CFX_TABLE"], str(exe.parent / sc.TABELA))
+        lista = sc.cache_dir(exe) / "warm_used.lst"
+        self.assertEqual(lista.read_text(encoding="utf-8"), "a\n")
+        self.assertFalse(sc.needs_precompile(exe, game))
+        lista.write_text("minha\n", encoding="utf-8")                    # a lista do jogador não é trocada
+        sc.precompile(exe, elf, {}, game, popen=popen)
+        self.assertEqual(lista.read_text(encoding="utf-8"), "minha\n")
+
+    def test_shaders_caminho_relativo_vira_absoluto(self):
+        import shader_cache as sc
+        game, elf, exe, vistos, popen = self._pc_shaders("[shc] precompile done 9/9 (5 s)\n")
+        (exe.parent / sc.TABELA).write_bytes(b"CFXT")
+        antes = os.getcwd()
+        os.chdir(self.tmp)
+        try:
+            self.assertEqual(sc.precompile(exe.relative_to(self.tmp), elf.relative_to(self.tmp), {}, game, popen=popen), 0)
+        finally:
+            os.chdir(antes)
+        argv, env = vistos[0]
+        for p in (argv[0], argv[2], env["RSX_CFX_TABLE"]):
+            self.assertTrue(Path(p).is_absolute(), p)
+
+    def test_shaders_step_sem_tabela_nao_barra_o_jogo(self):
+        """Sem a tabela o exe sai com 3 (cobertura incompleta): o PREPARAR segue; com ela, o mesmo código é erro."""
+        import shader_cache as sc
+        from unittest.mock import patch
+        game, elf, exe, _v, popen = self._pc_shaders("[shc] precompile FAILED: 1 errors\n", rc=3)
+        st, steps, orig = {"game_dir": str(game), "elf": str(elf)}, [], sc.precompile
+        with patch.object(core, "exe_path", return_value=exe), patch.object(core, "logs_dir", return_value=self.tmp / "l"), \
+                patch.object(sc, "precompile", lambda *a, **k: orig(*a, popen=popen, **k)):
+            core._shaders_step(st, lambda *_: None, None, lambda n, s: steps.append((n, s)))
+            self.assertEqual(steps, [("shaders", "skip")])
+            core._shaders_step(dict(st, elf=""), lambda *_: None, None, lambda n, s: steps.append((n, s)))
+            self.assertEqual(steps[1:], [("shaders", "skip")])
+            (exe.parent / sc.TABELA).write_bytes(b"CFXT")
+            with self.assertRaises(core.LaunchError):
+                core._shaders_step(st, lambda *_: None, None, lambda n, s: None)
+
+    def test_shaders_nunca_no_cache_do_dono(self):
+        import shader_cache as sc
+        game, elf, _e, vistos, popen = self._pc_shaders("[shc] precompile done 9/9 (5 s)\n")
+        for nome in ("build-dono", "build-dono-exp"):
+            exe = self.tmp / nome / core.EXE_NAME
+            exe.parent.mkdir()
+            exe.write_bytes(b"MZ --precompile-shaders")
+            self.assertFalse(sc.needs_precompile(exe, game))
+            with self.assertRaises(ValueError):
+                sc.precompile(exe, elf, {}, game, popen=popen)
+        self.assertEqual(vistos, [])
+
+    def test_shader_env_igual_ao_do_jogar(self):
+        """As chaves RSX_/VP_/GCM_/EDGE_/FP_ do preparo são as do JOGAR direto: elas mudam o shader compilado."""
+        from unittest.mock import patch
+        (self.tmp / core.EXE_NAME).write_bytes(b"MZ")
+        st, vals = {"game_dir": "D:/g", "elf": "D:/e.elf"}, core.load_settings(self.tmp / "nada.ini")
+        with patch.object(core, "load_state", return_value={}):
+            jogar = core.play_command(vals, st, root=self.tmp, base_env={})[1]
+        preparo = core.shader_env(st, root=self.tmp, vals=vals, base={})
+        so = lambda e: {k: v for k, v in e.items() if k.startswith(("RSX_", "VP_", "GCM_", "EDGE_", "FP_"))}
+        self.assertTrue(so(jogar))
+        self.assertEqual(so(preparo), so(jogar))
 
     def test_shaders_step_sem_exe_pula(self):
         steps = []

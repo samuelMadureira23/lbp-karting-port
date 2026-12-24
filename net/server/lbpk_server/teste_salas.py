@@ -216,6 +216,19 @@ def main() -> int:
     confere(sim.salas[JOGO] is not sala and sim.salas[JOGO].estado == 0, "sala nova (estado 0) para quem chega depois")
     _ = SIM_UID
 
+    print("5b) posicao dos karts (T-267 passo 2): a sala diz SERVER_TYPE e o bloco 0x2B vai aos outros, igual e sem voltar")
+    GM = bombd.GameManager if hasattr(bombd, "GameManager") else type(gm)
+    confere(dict(GM.JOGO_ATRIBUTOS).get("SERVER_TYPE") == "competitive", "SERVER_TYPE=competitive nos atributos da partida")
+    c6 = conexao(6, "amigo6")
+    srv.conexoes[c6.addr] = c6
+    sim.entrou(srv, c6)
+    srv.enviadas.clear()
+    estado = bytes(range(60))
+    with srv._trava:
+        sim(srv, c5, False, monta(0x2B, 0xBB56DC58, estado))
+    confere(srv.de_tipo(c6.addr, 0x2B) == [(c6.addr, 0x2B, estado)] and not srv.de_tipo(c5.addr, 0x2B),
+            "KartNetState de um chega ao outro")
+
     print("6) servidor reiniciado (O-5c): o login de quem ja entrou volta do disco")
     reinicio()
     print("PASS" if not falhas else f"FAIL: {len(falhas)} falha(s)")

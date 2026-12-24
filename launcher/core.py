@@ -437,9 +437,15 @@ def _shaders_step(st, log, progress, step):
     if not shader_cache.needs_precompile(exe, st["game_dir"], TARGET):
         log("Shaders: biblioteca já pronta para este executável e estes arquivos do jogo.")
         return step("shaders", "ok")
+    if not st.get("elf") or not Path(st["elf"]).is_file():
+        log("Shaders: falta o ELF do jogo decriptado; o jogo compila jogando.")
+        return step("shaders", "skip")
     log("Shaders: pré-compilando (só na 1ª vez, ou ao trocar de executável)...")
-    env, _tag = play_env(st)
-    code = shader_cache.precompile(exe, env, st["game_dir"], TARGET, progress=progress, logs=logs_dir())
+    code = shader_cache.precompile(exe, st["elf"], shader_env(st), st["game_dir"], TARGET, progress=progress, logs=logs_dir())
+    if code != 0 and not shader_cache.dado(exe, shader_cache.TABELA):
+        # T-425: sem a tabela o exe não sabe que combinações montar e sai com erro de cobertura. Não é motivo para barrar o jogo.
+        log("Shaders: preparo incompleto (falta a tabela de combinações); o que faltar é compilado jogando.")
+        return step("shaders", "skip")
     if code != 0:
         raise LaunchError(f"a pré-compilação de shaders falhou (código {code}); veja user/logs/shaders.log")
     step("shaders", "ok")
@@ -555,6 +561,18 @@ def play_env(st, ui_lang="en", root=None, base=None):
         except Exception:  # noqa: BLE001 - sem a chave o jogo diz o que falta; o launcher não cai
             pass
     return env, "launcher-jogo"
+
+
+def shader_env(st, root=None, vals=None, base=None):
+    """Ambiente do preparo dos shaders = o do JOGAR direto (play_command): o texto dos shaders e a root signature dependem das
+    chaves do jogo, e o que for preparado com outras não serve para ele."""
+    root = Path(root or ROOT)
+    env = dict(os.environ if base is None else base)
+    env.update(settings_env(load_settings() if vals is None else vals))
+    for k, v in perf_env(root).items():
+        env.setdefault(k, v)
+    env.update(play_env(st, root=root, base={})[0])
+    return env
 
 
 def ready_dirs(env, game_dir):
