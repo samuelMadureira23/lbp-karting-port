@@ -105,7 +105,9 @@ EN = {
     "Shaders: arquivo único pronto.": "Shaders: single file ready.",
     "Shaders: arquivo único criado; ele enche enquanto se joga.": "Shaders: single file created; it fills up while you play.",
     "Shaders: biblioteca já pronta para este executável e estes arquivos do jogo.": "Shaders: library already ready for this executable and these game files.",
-    "Shaders: pré-compilando (só na 1ª vez, ou ao trocar de executável)...": "Shaders: precompiling (first time only, or when the executable changes)...",
+    "Shaders: pré-compilando em prioridade baixa (só na 1ª vez, ou ao trocar de executável). Pode levar alguns minutos; dá para usar o PC enquanto isso.":
+        "Shaders: precompiling at low priority (first time only, or when the executable changes). It may take a few minutes; you can keep using the PC.",
+    "Shaders: programas de vértice prontos; os outros são compilados jogando.": "Shaders: vertex programs ready; the others are compiled while playing.",
     "o ELF decriptado não é o da 1.20": "the decrypted ELF is not the 1.20 one",
     "o EBOOT.BIN não é NPDRM (não é a versão digital)": "EBOOT.BIN is not NPDRM (not the digital version)",
     "falta a licença .rap do jogo": "the game's .rap license is missing",

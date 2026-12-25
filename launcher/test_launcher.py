@@ -234,6 +234,60 @@ class Sintetico(unittest.TestCase):
         sc.precompile(exe, elf, {}, game, popen=popen)
         self.assertEqual(lista.read_text(encoding="utf-8"), "minha\n")
 
+    def test_shaders_so_vertices_sem_tabela_vale_como_pronto(self):
+        """T-440: sem tabela o exe prepara os programas de vértice do disco e sai com 4: é pronto, não erro nem 'pulado'."""
+        import shader_cache as sc
+        saida = "[shc] precompile 3/480\n[shc] precompile done 480/480 (60 s)\n[shc] vertex programs of the disc ready\n"
+        game, elf, exe, _v, popen = self._pc_shaders(saida, rc=sc.SO_VERTICES)
+        prog = []
+        self.assertEqual(sc.precompile(exe, elf, {}, game, popen=popen, progress=lambda n, m: prog.append((n, m))), sc.SO_VERTICES)
+        self.assertEqual(prog, [(3, 480), (480, 480)])
+        self.assertFalse(sc.needs_precompile(exe, game))
+        (exe.parent / sc.TABELA).write_bytes(b"CFXT")                    # a tabela chegou depois: refaz
+        self.assertTrue(sc.needs_precompile(exe, game))
+        sc.marker(exe).unlink()
+        self.assertEqual(sc.precompile(exe, elf, {}, game, popen=popen), sc.SO_VERTICES)
+        self.assertFalse(sc.marker(exe).exists())                        # com tabela, sair com 4 não é pronto
+
+    def test_shaders_so_vertices_sem_item_nao_e_pronto(self):
+        import shader_cache as sc
+        game, elf, exe, _v, popen = self._pc_shaders("[shc] precompile done 0/0 (1 s)\n", rc=sc.SO_VERTICES)
+        sc.precompile(exe, elf, {}, game, popen=popen)
+        self.assertTrue(sc.needs_precompile(exe, game))
+
+    def test_shaders_passo_do_launcher_com_so_vertices(self):
+        """O passo do PREPARAR termina em 'ok' com o código 4 sem tabela, 'skip' com 3 sem tabela e erro com 4 se há tabela."""
+        import shader_cache as sc
+        from unittest.mock import patch
+        game, elf, exe, _v, _p = self._pc_shaders("")
+        st = {"game_dir": str(game), "elf": str(elf)}
+        for rc, tab, quer in ((sc.SO_VERTICES, False, "ok"), (3, False, "skip"), (sc.SO_VERTICES, True, None)):
+            if tab:
+                (exe.parent / sc.TABELA).write_bytes(b"CFXT")
+            passos, falas = [], []
+            with patch.object(core, "exe_path", return_value=exe), patch.object(core, "shader_env", return_value={}), \
+                    patch.object(core, "logs_dir", return_value=self.tmp), patch.object(sc, "precompile", return_value=rc):
+                roda = lambda: core._precompila(st, falas.append, None, lambda n, e: passos.append((n, e)))
+                if quer is None:
+                    self.assertRaises(core.LaunchError, roda)
+                else:
+                    roda()
+                    self.assertEqual(passos, [("shaders", quer)])
+            self.assertIn("prioridade baixa", falas[0])
+
+    @unittest.skipUnless(os.name == "nt", "prioridade do Windows")
+    def test_shaders_preparo_em_prioridade_baixa(self):
+        import shader_cache as sc
+        game, elf, exe, _v, popen = self._pc_shaders("[shc] precompile done 9/9 (5 s)\n")
+        flags = []
+
+        class P(popen):
+            def __init__(self, argv, env=None, **kw):
+                flags.append(kw.get("creationflags", 0))
+                super().__init__(argv, env=env, **kw)
+        sc.precompile(exe, elf, {}, game, popen=P)
+        self.assertTrue(flags[0] & 0x40 and flags[0] & 0x08000000)       # IDLE_PRIORITY_CLASS e sem janela
+
     def test_shaders_caminho_relativo_vira_absoluto(self):
         import shader_cache as sc
         game, elf, exe, vistos, popen = self._pc_shaders("[shc] precompile done 9/9 (5 s)\n")

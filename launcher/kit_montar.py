@@ -446,6 +446,26 @@ def step_spu_wwise(P, elf, log, prog, lf):
 # T-423: tarefas que o build de referencia (int44) lifta tambem com a copia AVX-512 (--avx512-twin; so roda em CPU que a tem, mesmo resultado).
 SPU_TWIN = "11,20"
 
+# Ganchos: o SDK traz a peça nativa, mas é o código liftado que precisa chamá-la, e quem baixa refaz o lift. Sem o gancho o exe
+# compila igual e a chave não faz nada (T-411 na exp4, T-432 na exp7). Peça nova com gancho = uma linha aqui e o script no HEAD_PATHS
+# do kit/montar_pacote.py, que confere esta lista contra o SDK. (fonte no SDK, script do pacote, {função: em quantas tarefas})
+GANCHOS = (
+    ("ecc4_cull.c", "tools/spu60/ecc4_ganchos.py", {"t411_ecc4_cull_hook": 1, "t411_ecc4_lot_shadow": 1}),
+    ("spline_search.c", "tools/semrpcs3b/t432/spline_ganchos.py", {"t432_spline_hook": 3}),
+)
+
+
+def ganchos_do_sdk(sdk):
+    """Os GANCHOS que o SDK deste pacote pede (a peça nativa existe nele)."""
+    return [g for g in GANCHOS if (Path(sdk) / "runtime" / "spu" / "native" / g[0]).is_file()]
+
+
+def tarefas_com_gancho(lifted_rt, funcao):
+    """As tarefas cujo lift CHAMA a função (a linha da declaração não conta)."""
+    rx = re.compile(r"(?m)^(?!extern\b).*\b" + re.escape(funcao) + r"\(ctx\b")
+    return sorted(p.parent.name for p in Path(lifted_rt).glob("*/spu_recomp.c")
+                  if rx.search(p.read_text(encoding="utf-8", errors="replace")))
+
 
 def step_spu_tarefas(P, elf, log, prog, lf):
     """T-353: as 25 tarefas SPU do EBOOT (taskset) liftadas, para o exe rodá-las sem o SPU do RPCS3. Extrai os ELFs de SPU do
@@ -459,12 +479,15 @@ def step_spu_tarefas(P, elf, log, prog, lf):
           "--twin", SPU_TWIN], log, P["root"], env=env, logfile=lf)
     if not list((P["tarefas"] / "lifted_rt").glob("t353_register.c")):
         raise MontarError("o lift das tarefas SPU não gerou o t353_register.c")
-    if (P["sdk"] / "runtime" / "spu" / "native" / "ecc4_cull.c").is_file():
-        # T-411 (int46 em diante): sem estes ganchos o exe compila igual e a chave SPU_ECC4_NATIVE não faz nada.
-        gancho = P["root"] / "tools" / "spu60" / "ecc4_ganchos.py"
+    for _nativa, rel, funcoes in ganchos_do_sdk(P["sdk"]):
+        gancho = P["root"] / rel
         if not gancho.is_file():
-            raise MontarError("este pacote não tem tools/spu60/ecc4_ganchos.py")
+            raise MontarError(f"este pacote não tem {rel}")
         _run([_py(), gancho, P["tarefas"] / "lifted_rt"], log, P["root"], logfile=lf)
+        for f, n in funcoes.items():                      # confere o resultado: um gancho que não entrou não dá erro sozinho
+            tem = tarefas_com_gancho(P["tarefas"] / "lifted_rt", f)
+            if len(tem) != n:
+                raise MontarError(f"o gancho {f} entrou em {len(tem)} de {n} tarefas SPU")
 
 
 # as opções do build do Dono (int33 em diante: CMakeCache do build-dono / build-lbpk-semrpcs3b). O que o CMake do jogo liga
@@ -531,8 +554,10 @@ STEPS = [  # (id, rótulo, segundos estimados numa máquina de 8 núcleos, funç
 
 def _carimbo(sid, elf_sha, root):
     k = kit_info(root)
+    P = paths(root)
+    ganchos = [_sha_file(P["root"] / g[1]) for g in ganchos_do_sdk(P["sdk"]) if (P["root"] / g[1]).is_file()] if sid == "spu_tarefas" else []
     s = json.dumps([VERSAO, sid, elf_sha, k.get("ps3recomp_commit"), k.get("lbpk_commit"), k.get("lifter_commit"),
-                    [BUILD_ENV, sem_rpcs3()] if sid == "compilar" else SPU_TWIN if sid == "spu_tarefas" else None], sort_keys=True)
+                    [BUILD_ENV, sem_rpcs3()] if sid == "compilar" else [SPU_TWIN, ganchos] if sid == "spu_tarefas" else None], sort_keys=True)
     return hashlib.sha256(s.encode()).hexdigest()[:16]
 
 

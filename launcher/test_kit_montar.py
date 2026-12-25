@@ -144,11 +144,91 @@ class EtapasTests(Base):
         def efeito2(cmd, env):
             if Path(cmd[1]).name == "lift_spu_tarefas.py":
                 efeito(cmd, env)
+            else:                                         # o script de verdade é provado em GanchosTests
+                f = self.P["tarefas"] / "lifted_rt" / "t353_20" / "spu_recomp.c"
+                f.parent.mkdir()
+                f.write_text("  if (t411_ecc4_cull_hook(ctx)) {}\n  t411_ecc4_lot_shadow(ctx);\n", encoding="utf-8")
         with patch.object(kit, "_run", self.gravador(efeito2)):
             kit.step_spu_tarefas(self.P, "ELF.elf", lambda *_: None, None, None)
         self.assertEqual(self.cmds[n + 1][1:], [str(self.root / "tools" / "spu60" / "ecc4_ganchos.py"), str(self.P["tarefas"] / "lifted_rt")])
         self.assertTrue(kit._outputs_ok("spu_wwise", self.P))
         self.assertTrue(kit._outputs_ok("spu_tarefas", self.P))
+
+
+class GanchosTests(Base):
+    """T-441: com os scripts de verdade do pacote sobre um lift de mentira (cabeçalhos iguais aos do spu_lifter)."""
+    TAREFAS = {"t353_04": ("D9CE186F8A2795E2", 0x57A0), "t353_05": ("45F39FBB0E264851", 0x4E30), "t353_06": ("BF44C66649C49D9A", 0x4B90)}
+
+    def setUp(self):
+        super().setUp()
+        nat = self.P["sdk"] / "runtime" / "spu" / "native"
+        nat.mkdir(parents=True)
+        for nativa, rel, _f in kit.GANCHOS:
+            (nat / nativa).write_text("", encoding="utf-8")
+            d = self.root / rel
+            d.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(Path(kit.HERE).parent / rel, d)      # falta no pacote = este teste falha
+        (self.root / "scripts").mkdir()
+        (self.root / "scripts" / "lift_spu_tarefas.py").write_text("", encoding="utf-8")
+        self.sem = ()
+
+    def lift(self):
+        rt = self.P["tarefas"] / "lifted_rt"
+        shutil.rmtree(rt, ignore_errors=True)
+        funcs = {t: ["%s_spu_func_%08X" % (t, ea)] for t, (_fp, ea) in self.TAREFAS.items()}
+        funcs["t353_20"] = ["t353_20_spu_func_%08X%s" % (a, s) for a in (0x6D08, 0x7978) for s in ("", "_z")]
+        for t, fs in funcs.items():
+            (rt / t).mkdir(parents=True)
+            (rt / t / "spu_recomp.c").write_text('#include "spu_recomp.h"\n' + "".join("void %s(spu_context* ctx) {\n}\n" % f for f in fs), encoding="utf-8")
+        (rt / "t353_register.c").write_text("".join('spu_t353_register(0x%sULL, 1, "%s");\n' % (fp, t) for t, (fp, _ea) in self.TAREFAS.items()
+                                                    if t not in self.sem), encoding="utf-8")
+
+    def roda(self, troca=None):
+        """step_spu_tarefas com o lift trocado; os scripts de gancho rodam mesmo. troca = {nome do script: função no lugar dele}."""
+        real = kit._run
+
+        def run(cmd, *a, **k):
+            nome = Path(cmd[1]).name
+            self.cmds.append(nome)
+            if nome == "lift_spu_tarefas.py":
+                return self.lift()
+            return troca[nome]() if nome in (troca or {}) else real(cmd, *a, **k)
+        with patch.object(kit, "_run", run):
+            kit.step_spu_tarefas(self.P, "ELF.elf", lambda *_: None, None, None)
+
+    def test_ganchos_entram_no_lift(self):
+        self.roda()
+        rt = self.P["tarefas"] / "lifted_rt"
+        self.assertEqual(self.cmds, ["lift_spu_tarefas.py", "ecc4_ganchos.py", "spline_ganchos.py"])
+        self.assertEqual(kit.tarefas_com_gancho(rt, "t432_spline_hook"), sorted(self.TAREFAS))
+        self.assertEqual(kit.tarefas_com_gancho(rt, "t411_ecc4_cull_hook"), ["t353_20"])
+        for t, (_fp, ea) in self.TAREFAS.items():
+            self.assertIn("if (t432_spline_hook(ctx, 0x%X, " % ea, (rt / t / "spu_recomp.c").read_text(encoding="utf-8"))
+
+    def test_sem_o_script_da_spline_o_preparar_para(self):
+        (self.root / "tools" / "semrpcs3b" / "t432" / "spline_ganchos.py").unlink()
+        with self.assertRaisesRegex(kit.MontarError, "spline_ganchos.py"):
+            self.roda()
+
+    def test_gancho_que_nao_entrou_para_o_preparar(self):
+        with self.assertRaisesRegex(kit.MontarError, "t432_spline_hook entrou em 0 de 3"):
+            self.roda({"spline_ganchos.py": lambda: None})           # o script saiu com 0 e não pôs nada
+        self.sem = ("t353_05",)                                      # uma imagem fora do lift: o próprio script acusa
+        with self.assertRaises(kit.MontarError):
+            self.roda()
+
+    def test_sdk_antigo_nao_pede_o_gancho_novo(self):
+        (self.P["sdk"] / "runtime" / "spu" / "native" / "spline_search.c").unlink()
+        self.roda()
+        self.assertNotIn("spline_ganchos.py", self.cmds)
+
+    def test_script_de_gancho_novo_refaz_o_lift_das_tarefas(self):
+        a = kit._carimbo("spu_tarefas", "sha", self.root), kit._carimbo("spu", "sha", self.root)
+        with open(self.root / "tools" / "semrpcs3b" / "t432" / "spline_ganchos.py", "a", encoding="utf-8") as f:
+            f.write("# mudou\n")
+        b = kit._carimbo("spu_tarefas", "sha", self.root), kit._carimbo("spu", "sha", self.root)
+        self.assertNotEqual(a[0], b[0])
+        self.assertEqual(a[1], b[1])
 
 
 class CompilarTests(Base):

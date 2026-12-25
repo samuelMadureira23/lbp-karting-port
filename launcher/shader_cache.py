@@ -7,8 +7,9 @@ disco do próprio jogador, traduz e compila antes de jogar (T-359); aqui fica o 
 - O exe só lê os programas do disco se receber o ELF, e o que ele compila depende das chaves do jogo: o ambiente tem de ser o
   mesmo do JOGAR (core.shader_env).
 - Opcionais, ao lado do exe ou em launcher/shaders/: lbpk_shaders.cfxt (que combinações de shader e estado o jogo usa: só
-  hashes e números) e lbpk_usados.lst (quais carregar primeiro). Sem a tabela o exe não sabe o que montar: o jogo compila
-  jogando, como antes.
+  hashes e números) e lbpk_usados.lst (quais carregar primeiro). Sem a tabela o exe prepara só os programas de vértice do
+  disco (T-440: eram eles que paravam a primeira corrida por 1 a 2 s) e sai com SO_VERTICES; o resto o jogo compila jogando.
+- O preparo roda em prioridade baixa: o PC de quem baixa continua usável.
 - O cache do build do Dono (build-dono*) nunca é preparado por aqui (scripts/preparar_dono.py).
 - Identidade das fontes = SHA-256 de cada .cgv/.cgf do jogo do usuário + versão. Exe novo (outro SHA) ou shaders
   diferentes (outro jogo/atualização) => marcador não confere => recompila sozinho. Lição do All-Stars: atualizar o
@@ -30,7 +31,9 @@ _DONE_RE = re.compile(r"\[shc\] precompile done (\d+)/(\d+)")
 TABELA, USADOS = "lbpk_shaders.cfxt", "lbpk_usados.lst"
 MARCA = 2                                   # versão do marcador: os da 1 podem ser de um preparo 0/0 e não valem mais
 NADA_FEITO = -1                             # precompile(): o exe saiu com 0 sem preparar nada
+SO_VERTICES = 4                             # T-440: sem tabela, os programas de vértice do disco ficaram prontos (vale como pronto)
 HIDDEN_CMD = {"creationflags": 0x08000000} if os.name == "nt" else {}        # CREATE_NO_WINDOW
+PREPARO_CMD = {"creationflags": 0x08000000 | 0x40} if os.name == "nt" else {}  # e IDLE_PRIORITY_CLASS: só usa CPU que sobra
 
 
 def sha256_file(path, chunk=1 << 20):
@@ -121,8 +124,8 @@ def needs_precompile(exe, game_dir, version="01.20", hasher=sha256_file):
 
 
 def precompile(exe, elf, env, game_dir, version="01.20", progress=None, popen=subprocess.Popen, logs=None):
-    """Roda o exe com --precompile-shaders <ELF>; progress(n, m) a cada linha '[shc]'. Grava o marcador só se terminar com 0 e
-    tiver preparado algo; devolve o código do exe, ou NADA_FEITO (0/0)."""
+    """Roda o exe com --precompile-shaders <ELF>; progress(n, m) a cada linha '[shc]'. Grava o marcador só se tiver preparado
+    algo e terminar com 0, ou com SO_VERTICES sem haver tabela; devolve o código do exe, ou NADA_FEITO (0/0)."""
     if do_dono(exe):
         raise ValueError("o cache do build do Dono não é preparado pelo launcher")
     exe, elf = Path(exe).resolve(), Path(elf).resolve()      # o exe roda na pasta dele: caminho relativo não abriria a tabela
@@ -141,7 +144,7 @@ def precompile(exe, elf, env, game_dir, version="01.20", progress=None, popen=su
         logf = open(Path(logs) / "shaders.log", "w", encoding="utf-8", errors="replace")
     try:
         p = popen([str(exe), SHC_FLAG, str(elf)], cwd=str(Path(exe).parent), env=env, stdout=subprocess.PIPE,
-                  stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **HIDDEN_CMD)
+                  stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **PREPARO_CMD)
         for line in p.stdout:
             if logf:
                 logf.write(line)
@@ -157,6 +160,6 @@ def precompile(exe, elf, env, game_dir, version="01.20", progress=None, popen=su
             logf.close()
     if code == 0 and itens <= 0:
         return NADA_FEITO
-    if code == 0:
+    if code == 0 or (code == SO_VERTICES and not tab and itens > 0):
         mark_ready(exe, ident, itens)
     return code

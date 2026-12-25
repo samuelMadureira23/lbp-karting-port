@@ -448,9 +448,13 @@ def _precompila(st, log, progress, step):
     if not st.get("elf") or not Path(st["elf"]).is_file():
         log("Shaders: falta o ELF do jogo decriptado; o jogo compila jogando.")
         return step("shaders", "skip")
-    log("Shaders: pré-compilando (só na 1ª vez, ou ao trocar de executável)...")
+    log("Shaders: pré-compilando em prioridade baixa (só na 1ª vez, ou ao trocar de executável). Pode levar alguns minutos; dá para usar o PC enquanto isso.")
     code = shader_cache.precompile(exe, st["elf"], shader_env(st), st["game_dir"], TARGET, progress=progress, logs=logs_dir())
-    if code != 0 and not shader_cache.dado(exe, shader_cache.TABELA):
+    tabela = shader_cache.dado(exe, shader_cache.TABELA)
+    if code == shader_cache.SO_VERTICES and not tabela:                    # T-440: o que parava a primeira corrida está pronto
+        log("Shaders: programas de vértice prontos; os outros são compilados jogando.")
+        return step("shaders", "ok")
+    if code != 0 and not tabela:
         # T-425: sem a tabela o exe não sabe que combinações montar e sai com erro de cobertura. Não é motivo para barrar o jogo.
         log("Shaders: preparo incompleto (falta a tabela de combinações); o que faltar é compilado jogando.")
         return step("shaders", "skip")
