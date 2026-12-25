@@ -2,6 +2,22 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp6 (experimental)
+
+**EN**
+- A more complete fix for the rare fault that could erase a drawing command: in the race where we counted, 5 commands that would have been erased were saved.
+- The game log (`last_run.log`) is now written separately. In one of our tests, where we held that write for 4 seconds, the old version froze the picture for as long and the new one did not. It is one possible cause of the long stops, not the only one: we saw a 0.35 second stop that did not come from it. A 4 second stop and a close on the results screen, seen in older tests, still have no known cause.
+- The player name is now right online, instead of "6 6". The same mistake wrote a few bytes to the wrong place in the game's memory; we do not know if it caused other faults. Story mode still shows a default name: the launcher nickname comes in the next version.
+- Split screen: scenery could show less detail, such as the wall slats at the start of The Wedding. Fixed, and checked in the game with 2 players.
+- Online (in testing): with two games on the same PC, the race goes through to the podium, both return to the room and the second race starts. We have not tested between two PCs yet. Speed of this version: not measured yet. The first time after installing, the picture still stops while effects are built: in our test, with the PC busy with other programs, 36 times for more than half a second, 45 seconds in total, the longest about 4 seconds. On a new PC it can stop more.
+
+**PT**
+- Conserto mais completo do defeito raro que podia apagar um comando de desenho: na corrida em que contamos, 5 comandos que seriam apagados foram salvos.
+- O registro do jogo (`last_run.log`) agora é gravado à parte. Num teste nosso em que seguramos essa gravação por 4 segundos, a versão antiga parava a imagem pelo mesmo tempo e a nova não parou. É uma causa possível das paradas longas, não a única: vimos uma parada de 0,35 segundo que não veio dele. Seguem sem causa uma parada de 4 segundos e um fechamento na tela de resultado, vistos em testes antigos.
+- O nome do jogador aparece certo no online, no lugar de "6 6". O mesmo erro gravava alguns bytes no lugar errado da memória do jogo; não sabemos se isso causava outros defeitos. Na história ainda aparece um nome padrão: o apelido do launcher fica para a próxima versão.
+- Tela dividida: objetos do cenário podiam aparecer com menos detalhe, como as ripas das paredes na largada de The Wedding. Corrigido e conferido no jogo com 2 jogadores.
+- Online (em teste): com dois jogos no mesmo PC, a corrida vai até o pódio, os dois voltam à sala e a segunda corrida começa. Entre dois PCs ainda não testamos. Velocidade desta versão: ainda não medida. Na primeira vez depois de instalar, a imagem ainda para enquanto os efeitos são montados: no nosso teste, com o PC ocupado por outros programas, 36 vezes por mais de meio segundo, 45 segundos somados, a maior de cerca de 4 segundos. Num PC novo pode parar mais.
+
 ## v0.1.1-exp5 (experimental)
 
 **EN**

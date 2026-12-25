@@ -1,6 +1,6 @@
 {
  "_nota": "Versao do launcher e de onde 'Procurar atualizacoes' busca as releases (GitHub Releases, API publica). Quem usa um fork troca em port_settings.ini, [atualizacao] repositorio = dono/nome.",
- "version": "0.1.1-exp5",
+ "version": "0.1.1-exp6",
  "repo": "samuelMadureira23/lbp-karting-port",
  "asset": "LBPKartingPort_kit_v{version}.zip",
  "sums": "SHA256SUMS.txt"

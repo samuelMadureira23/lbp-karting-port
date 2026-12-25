@@ -93,6 +93,7 @@ RS_COUNTDOWN, RS_LOADING, RS_RACING, RS_ESPERA_FIM, RS_POS, RS_NIS = 1, 2, 3, 4,
 FIM_ESPERA_S = float(os.environ.get("LBPK_FIM_ESPERA_S", "35"))
 POS_CORRIDA_S = float(os.environ.get("LBPK_POS_CORRIDA_S", "45"))
 VOLTA_FORCA_S = float(os.environ.get("LBPK_VOLTA_FORCA_S", "12"))
+TESTE_FIM_S = float(os.environ.get("LBPK_TESTE_FIM_S", "0"))   # so teste: fecha a corrida N s depois da largada
 OFS_PISTA, OFS_RAZAO, RAZAO_SALA = 4, 44, 6      # EventSettings: CreationId, UpdateReason; 6 -> gameroom (func_0063418C)
 ARQ_POS = os.environ.get("LBPK_GRAVA_POS", "")   # grava cada bloco de posicao (hora do servidor ms, NameUid, hex): tools/t267/suavidade.py
 F_READY, F_DL, F_NIS, F_EVENT = 1, 2, 4, 8
@@ -164,8 +165,12 @@ def pista_da_sala() -> int:
 def event_settings(pista: int, min_humanos: int) -> bytes:
     """EventSettings do Karting: 17 x i32 (0x44 B). Version 0xC, CreationId, MaxPlayers, RaceType (Action 1),
     OwnerNetcodeUserId, Private, SeriesEventIndex, MinHumans, MaxHumans, NumHoard, AiEnabled, UpdateReason,
-    CareerEventIndex, LevelType, ScoreboardType (Time 1), TeamEnabled, StoryDifficulty (Normal 1)."""
-    return struct.pack(">17i", 0xC, pista, 8, 1, -1, 0, -1, min_humanos, 8, 0, 1, 0, -1, 0, 1, 0, 1)
+    CareerEventIndex, LevelType, ScoreboardType (Time 1), TeamEnabled, StoryDifficulty (Normal 1).
+    LevelType (T-433): 2. Com 0 o jogo ignora o prazo do pos-corrida (func_006077B0) e o fim da votacao
+    (func_00635EE4), e so volta a sala mandado. Com 1 (o padrao do jogo) o online encurta as telas quando
+    faltam menos de 15 s (func_00606630). Com 2 volta quando a votacao fecha e a pista nova chega."""
+    nivel = int(os.environ.get("LBPK_LEVEL_TYPE", "2"))
+    return struct.pack(">17i", 0xC, pista, 8, 1, -1, 0, -1, min_humanos, 8, 0, 1, 0, -1, nivel, 1, 0, 1)
 
 
 class Sala:
@@ -312,6 +317,11 @@ class SimServer:
         """Racing/WaitingForRaceEnd -> PostRace -> gameroom. Chamado a cada tick com a corrida em andamento."""
         agora = time.monotonic()
         if sala.race_state in (RS_RACING, RS_ESPERA_FIM):
+            if TESTE_FIM_S and sala.race_state == RS_RACING and agora >= sala.espera_desde + TESTE_FIM_S:
+                log.warning("sala %s: TESTE, fechando a corrida %g s depois da largada", sala.nome, TESTE_FIM_S)
+                sala.fim_em = agora + 15.0
+                sala.t_fim = _i32(bombd.server_time() + 10000)
+                self._race(srv, sala, RS_ESPERA_FIM)
             todos = bool(sala.enviou) and all(c.addr in sala.enviou for c in sala.membros)
             if not todos and not (sala.race_state == RS_ESPERA_FIM and agora >= sala.fim_em):
                 return
@@ -320,13 +330,14 @@ class SimServer:
             log.info("sala %s: resultado final de %d/%d jogador(es), %d linha(s), ordem %s", sala.nome, len(sala.enviou),
                      len(sala.membros), len(ordem), ["%08x %s%% %s" % (u, sala.resultados[u][1].get("percentComplete"),
                                                                      sala.resultados[u][1].get("eventScore")) for u in ordem])
-            msg = monta(fim_corrida.T_FINAL, SIM_UID, fim_corrida.final(SIM_UID, sala.resultados, hora, POS_CORRIDA_S))
+            fim = _i32(hora + int(POS_CORRIDA_S * 1000))
+            msg = monta(fim_corrida.T_FINAL, SIM_UID, fim_corrida.final(SIM_UID, sala.resultados, fim, POS_CORRIDA_S))
             sala.seed = random.getrandbits(31)
             for d in sala.membros:
                 self._manda(srv, d, msg)
                 self._manda(srv, d, monta(T_SEED, SIM_UID, struct.pack(">i", sala.seed)))
             sala.fim_em = agora + POS_CORRIDA_S
-            sala.t_pos = _i32(hora + int(POS_CORRIDA_S * 1000))
+            sala.t_pos = fim
             self._race(srv, sala, RS_POS)
             sala.voto.abre(sala.pista, PISTAS_VOTAVEIS)
             log.info("sala %s: votacao aberta %s", sala.nome, sala.voto.pistas)

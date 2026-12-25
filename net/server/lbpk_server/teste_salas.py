@@ -260,7 +260,11 @@ def main() -> int:
     xml, j = simserver.fim_corrida._texto(fa[0][2], 12)
     confere(0 < xml.find(f'ownerUID="{ua}"') < xml.find(f'ownerUID="{ub}"') and 'eventScore="91.5"' in xml,
             "ordem pelo tempo; o tempo de cada um e o que ele mesmo mandou")
+    confere(struct.unpack_from(">i", fa[0][2], 4)[0] == sala.t_pos and struct.unpack_from(">i", sala.race, 4 * 13)[0] == 2,
+            "0x17 com a hora em que o pos-corrida acaba, e LevelType 2: o jogo volta sozinho (T-433)")
     confere(simserver.fim_corrida._texto(fa[0][2], j)[0] == "destGameroom", "destino: a sala")
+    confere(abs(simserver._i32(gameserver.agora_ms() - bombd.server_time())) <= 50,
+            "um relogio so: a hora dos pacotes UDP e a das mensagens (T-433)")
     confere(sala.race_state == simserver.RS_POS and sala.voto.estado == 1 and len(sala.voto.pistas) == 4
             and len(sala.voto.dados()) == 40, "tela de resultado com 4 pistas para votar")
     alvo = sala.voto.pistas[2]

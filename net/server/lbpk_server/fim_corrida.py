@@ -53,9 +53,10 @@ def ordena(res: dict[int, tuple[str, dict]]) -> list[int]:
     return sorted(res, key=chave)
 
 
-def final(uid_srv: int, res: dict[int, tuple[str, dict]], inicio: int, tela_s: float, destino: str = "destGameroom") -> bytes:
+def final(uid_srv: int, res: dict[int, tuple[str, dict]], fim: int, tela_s: float, destino: str = "destGameroom") -> bytes:
+    # fim = hora do servidor em que o pos-corrida ACABA ("SET POST RACE SERVER FINISH TIME", func_005EDF94; T-433)
     xml = '<?xml version="1.0"?>\n' + "".join("\n" + res[u][0] for u in ordena(res))
-    corpo = struct.pack(">Iif", uid_srv, inicio, tela_s)
+    corpo = struct.pack(">Iif", uid_srv, fim, tela_s)
     for t in (xml, destino):
         b = t.encode("ascii", "replace") + b"\0"
         corpo += struct.pack(">I", len(b)) + b

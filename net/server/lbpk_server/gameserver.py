@@ -41,7 +41,10 @@ INATIVO_S = float(os.environ.get("LBPK_INATIVO_S", "25"))
 
 
 def agora_ms() -> int:
-    return int(time.monotonic() * 1000) & 0xFFFFFFFF
+    """Hora dos pacotes UDP. TEM de ser a mesma do bombd.server_time(): o jogo acerta o relogio dele por aqui (campo +0x244,
+    func_0018A81C) e compara com ela toda hora que o anfitriao manda (largada, fim, pos-corrida). Com o time.monotonic() os
+    prazos chegavam sempre vencidos (T-433, runs o5a-st5 e st7)."""
+    return bombd.server_time() & 0xFFFFFFFF
 
 
 def _hmac_md5(chave: int, dados: bytes) -> bytes:
