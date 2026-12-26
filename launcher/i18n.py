@@ -107,7 +107,7 @@ EN = {
     "Shaders: biblioteca já pronta para este executável e estes arquivos do jogo.": "Shaders: library already ready for this executable and these game files.",
     "Shaders: pré-compilando em prioridade baixa (só na 1ª vez, ou ao trocar de executável). Pode levar alguns minutos; dá para usar o PC enquanto isso.":
         "Shaders: precompiling at low priority (first time only, or when the executable changes). It may take a few minutes; you can keep using the PC.",
-    "Shaders: programas de vértice prontos; os outros são compilados jogando.": "Shaders: vertex programs ready; the others are compiled while playing.",
+    "Shaders: prontos. O que faltar o jogo compila jogando.": "Shaders: ready. Anything missing is compiled while playing.",
     "o ELF decriptado não é o da 1.20": "the decrypted ELF is not the 1.20 one",
     "o EBOOT.BIN não é NPDRM (não é a versão digital)": "EBOOT.BIN is not NPDRM (not the digital version)",
     "falta a licença .rap do jogo": "the game's .rap license is missing",
@@ -164,6 +164,8 @@ EN.update({
     "Abrindo o jogo… Pode levar alguns segundos (a fila espera a vaga do Dono). Para sair, feche a janela do jogo.":
         "Opening the game… It may take a few seconds (the queue waits for Dono's slot). To quit, close the game window.",
     "Abrir os logs": "Open logs",
+    "O jogo ainda está sendo preparado. Se jogar agora, ele pode engasgar ou parar por alguns segundos. Jogar mesmo assim?":
+        "The game is still being prepared. If you play now, it may stutter or stop for a few seconds. Play anyway?",
     "Ainda está preparando o jogo. Fechar mesmo assim?": "Still preparing the game. Close anyway?",
     "Alemão": "German", "Antisserrilhado": "Anti-aliasing", "Arquivo de teclas (teclado)": "Key file (keyboard)",
     "Canto do fps na tela": "On-screen fps corner",

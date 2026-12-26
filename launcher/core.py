@@ -451,8 +451,8 @@ def _precompila(st, log, progress, step):
     log("Shaders: pré-compilando em prioridade baixa (só na 1ª vez, ou ao trocar de executável). Pode levar alguns minutos; dá para usar o PC enquanto isso.")
     code = shader_cache.precompile(exe, st["elf"], shader_env(st), st["game_dir"], TARGET, progress=progress, logs=logs_dir())
     tabela = shader_cache.dado(exe, shader_cache.TABELA)
-    if code == shader_cache.SO_VERTICES and not tabela:                    # T-440: o que parava a primeira corrida está pronto
-        log("Shaders: programas de vértice prontos; os outros são compilados jogando.")
+    if code == shader_cache.SO_VERTICES and not tabela:                    # T-440 e T-359: os shaders do disco estão prontos
+        log("Shaders: prontos. O que faltar o jogo compila jogando.")
         return step("shaders", "ok")
     if code != 0 and not tabela:
         # T-425: sem a tabela o exe não sabe que combinações montar e sai com erro de cobertura. Não é motivo para barrar o jogo.

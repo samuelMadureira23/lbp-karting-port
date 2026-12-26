@@ -1376,6 +1376,9 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         if self.proc is not None and self.proc.poll() is None:
             self.play_msg.configure(text=t("O jogo já está aberto (ou esperando a vaga)."))
             return
+        # T-446: com o preparo ocupando os núcleos, o driver de vídeo pode deixar o jogo esperando (12 s numa corrida)
+        if self.busy and not messagebox.askyesno(t("JOGAR"), t("O jogo ainda está sendo preparado. Se jogar agora, ele pode engasgar ou parar por alguns segundos. Jogar mesmo assim?")):
+            return
         if self.dirty and not self.save_all():
             return
         cmd = core.play_command(self.vals, self.st, keymap=controles_ui.keymap_path(core.USER_DIR), ui_lang=i18n.lang())

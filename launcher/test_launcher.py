@@ -94,6 +94,17 @@ class Sintetico(unittest.TestCase):
         faltam = sorted(s for s in texts if i18n.needs_translation(s) and s not in i18n.EN)
         self.assertEqual(faltam, [])
 
+    def test_jogar_com_o_preparo_rodando_pergunta(self):
+        """T-446: apertar JOGAR no meio do PREPARAR pergunta antes; "não" não abre nada, "sim" segue, e sem preparo não pergunta."""
+        from types import SimpleNamespace
+        from unittest import mock
+        import launcher
+        for busy, answer, asks, goes_on in ((True, False, 1, 0), (True, True, 1, 1), (False, None, 0, 1)):
+            me = SimpleNamespace(proc=None, busy=busy, dirty=True, save_all=mock.Mock(return_value=False))
+            with mock.patch.object(launcher.messagebox, "askyesno", return_value=answer) as ask:
+                launcher.Launcher.play_solo(me)
+            self.assertEqual((ask.call_count, me.save_all.call_count), (asks, goes_on))
+
     def test_preparo_preserva_estado_local(self):
         from unittest.mock import patch
         source = self.tmp / "game"

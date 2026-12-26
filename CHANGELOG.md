@@ -2,6 +2,22 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp8 (experimental)
+
+**EN**
+- Fixed the endless loading on the first game: starting a new game and watching the story film to the end could leave you stuck before the tutorial. The game reserved memory for each task and never gave it back. In our tests with the fix, 5 of 5 new games reached the tutorial, 3 of them with the full film.
+- Fewer stops the first time you play: PREPARE now also builds the pixel effects from your own disc copy. In 3 of our story races, on 2 tracks, no effect had to be built during the race. On Sky Loops, 2 were still built on the spot. We have not measured every track.
+- Because of that, PREPARE takes longer: 1 to 2 more minutes on our PC.
+- Funk Hole: we fixed internal errors the game was logging on this track. We saw no difference on screen.
+- Your PC builds the game again after this update. Your save and settings are kept.
+
+**PT**
+- Consertamos o carregamento sem fim da primeira partida: quem começava um jogo novo e assistia ao filme da história até o fim podia ficar preso antes do tutorial. O jogo reservava memória para cada tarefa e nunca devolvia. Nos nossos testes com o conserto, 5 de 5 partidas novas abriram o tutorial, 3 delas com o filme inteiro.
+- Menos paradas na primeira vez que você joga: o PREPARAR agora monta também os efeitos de pixel da sua cópia do jogo. Em 3 corridas nossas da história, em 2 pistas, nenhum efeito precisou ser montado durante a corrida. Em Sky Loops, 2 ainda foram montados na hora. Não medimos todas as pistas.
+- Por isso o PREPARAR demora mais: 1 a 2 minutos a mais no nosso PC.
+- Funk Hole: corrigimos erros internos que o jogo registrava nessa pista. Não vimos diferença na tela.
+- O seu PC monta o jogo de novo depois desta atualização. O save e os ajustes ficam.
+
 ## v0.1.1-exp7 (experimental)
 
 **EN**

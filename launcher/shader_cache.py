@@ -7,8 +7,9 @@ disco do próprio jogador, traduz e compila antes de jogar (T-359); aqui fica o 
 - O exe só lê os programas do disco se receber o ELF, e o que ele compila depende das chaves do jogo: o ambiente tem de ser o
   mesmo do JOGAR (core.shader_env).
 - Opcionais, ao lado do exe ou em launcher/shaders/: lbpk_shaders.cfxt (que combinações de shader e estado o jogo usa: só
-  hashes e números) e lbpk_usados.lst (quais carregar primeiro). Sem a tabela o exe prepara só os programas de vértice do
-  disco (T-440: eram eles que paravam a primeira corrida por 1 a 2 s) e sai com SO_VERTICES; o resto o jogo compila jogando.
+  hashes e números) e lbpk_usados.lst (quais carregar primeiro). Sem a tabela o exe prepara os shaders do disco, de
+  vértice (T-440: paradas de 1 a 2 s na primeira corrida) e de pixel (T-359: 0,1 s cada), e sai com SO_VERTICES; o estado de
+  desenho (PSO) o jogo cria jogando.
 - O preparo roda em prioridade baixa: o PC de quem baixa continua usável.
 - O cache do build do Dono (build-dono*) nunca é preparado por aqui (scripts/preparar_dono.py).
 - Identidade das fontes = SHA-256 de cada .cgv/.cgf do jogo do usuário + versão. Exe novo (outro SHA) ou shaders
@@ -31,7 +32,7 @@ _DONE_RE = re.compile(r"\[shc\] precompile done (\d+)/(\d+)")
 TABELA, USADOS = "lbpk_shaders.cfxt", "lbpk_usados.lst"
 MARCA = 2                                   # versão do marcador: os da 1 podem ser de um preparo 0/0 e não valem mais
 NADA_FEITO = -1                             # precompile(): o exe saiu com 0 sem preparar nada
-SO_VERTICES = 4                             # T-440: sem tabela, os programas de vértice do disco ficaram prontos (vale como pronto)
+SO_VERTICES = 4                             # sem tabela, os shaders do disco ficaram prontos (vale como pronto); nome da T-440, antes dos de pixel
 HIDDEN_CMD = {"creationflags": 0x08000000} if os.name == "nt" else {}        # CREATE_NO_WINDOW
 PREPARO_CMD = {"creationflags": 0x08000000 | 0x40} if os.name == "nt" else {}  # e IDLE_PRIORITY_CLASS: só usa CPU que sobra
 
