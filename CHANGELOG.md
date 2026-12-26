@@ -2,6 +2,20 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp9 (experimental)
+
+**EN**
+- Fixed the freeze while loading the 6th race of the same session. Our video code was writing zeros over the game's memory. Without the fix, the game froze in 3 of 3 tests. With it, we ran 8 races in a row twice, with no freeze. We have not tested more than 8 races in one session.
+- Speed: we have not yet measured this version against the previous one.
+- Your PC builds the game again after this update. Your save and settings are kept.
+- Known issue: on the very first game after PREPARE, the screen can freeze for 1 to 3 seconds in two loading moments (entering the Pod and the track intro). We saw it on a busy PC, with a graphics driver that had nothing stored. It did not happen during the race.
+
+**PT**
+- Consertamos a trava ao carregar a 6ª corrida da mesma sessão. O nosso código de vídeo escrevia zeros por cima da memória do jogo. Sem o conserto, o jogo travou em 3 de 3 testes. Com ele, fizemos 8 corridas seguidas duas vezes, sem travar. Não testamos mais de 8 corridas na mesma sessão.
+- Velocidade: ainda não medimos esta versão contra a anterior.
+- O seu PC monta o jogo de novo depois desta atualização. O save e os ajustes ficam.
+- Problema conhecido: na primeira partida depois do PREPARAR, a tela pode congelar de 1 a 3 segundos em dois momentos de carga (a entrada no Pod e a apresentação da pista). Vimos isso num PC ocupado, com a placa de vídeo sem nada guardado. Não aconteceu durante a corrida.
+
 ## v0.1.1-exp8 (experimental)
 
 **EN**
