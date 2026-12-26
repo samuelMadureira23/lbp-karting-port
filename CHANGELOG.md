@@ -11,7 +11,7 @@ All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada 
 - Funk Hole: we fixed internal errors the game was logging on this track. We saw no difference on screen.
 - Your PC builds the game again after this update. Your save and settings are kept.
 - Known issue: on the very first game after PREPARE, the screen can freeze for 1 to 3 seconds in two loading moments (entering the Pod and the track intro). We saw it in 2 of 2 tests with a graphics driver that had nothing stored, on a busy PC. It did not happen during the race. A fix is planned for the next version.
-- Known issue: the game freezes while loading the 6th race in a row on the same track (2 of 2 tests). Until this is fixed, close the game and open it again every 4 or 5 races.
+- Known issue: the game freezes while loading the 6th race of the same session (3 of 3 tests, always on The Wedding; it probably happens on any track). Until this is fixed, close the game and open it again every 4 or 5 races.
 
 **PT**
 - Consertamos o carregamento sem fim da primeira partida: quem começava um jogo novo e assistia ao filme da história até o fim podia ficar preso antes do tutorial. O jogo reservava memória para cada tarefa e nunca devolvia. Nos nossos testes com o conserto, 5 de 5 partidas novas abriram o tutorial, 3 delas com o filme inteiro.
@@ -20,7 +20,7 @@ All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada 
 - Funk Hole: corrigimos erros internos que o jogo registrava nessa pista. Não vimos diferença na tela.
 - O seu PC monta o jogo de novo depois desta atualização. O save e os ajustes ficam.
 - Problema conhecido: na primeira partida depois do PREPARAR, a tela pode congelar de 1 a 3 segundos em dois momentos de carga (a entrada no Pod e a apresentação da pista). Vimos isso em 2 de 2 testes com a placa de vídeo sem nada guardado, num PC ocupado. Não aconteceu durante a corrida. O conserto está planejado para a próxima versão.
-- Problema conhecido: o jogo trava ao carregar a 6ª corrida seguida na mesma pista (2 de 2 testes). Até o conserto sair, feche e abra o jogo a cada 4 ou 5 corridas.
+- Problema conhecido: o jogo trava ao carregar a 6ª corrida da mesma sessão (3 de 3 testes, sempre em The Wedding; é provável que aconteça em qualquer pista). Até o conserto sair, feche e abra o jogo a cada 4 ou 5 corridas.
 
 ## v0.1.1-exp7 (experimental)
 
