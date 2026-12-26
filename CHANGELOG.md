@@ -11,6 +11,7 @@ All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada 
 - Funk Hole: we fixed internal errors the game was logging on this track. We saw no difference on screen.
 - Your PC builds the game again after this update. Your save and settings are kept.
 - Known issue: on the very first game after PREPARE, the screen can freeze for 1 to 3 seconds in two loading moments (entering the Pod and the track intro). We saw it in 2 of 2 tests with a graphics driver that had nothing stored, on a busy PC. It did not happen during the race. A fix is planned for the next version.
+- Known issue: in one long test the game froze while loading the 6th race in a row, and it had to be closed. We are looking for the cause. If it happens to you, close the game and open it again.
 
 **PT**
 - Consertamos o carregamento sem fim da primeira partida: quem começava um jogo novo e assistia ao filme da história até o fim podia ficar preso antes do tutorial. O jogo reservava memória para cada tarefa e nunca devolvia. Nos nossos testes com o conserto, 5 de 5 partidas novas abriram o tutorial, 3 delas com o filme inteiro.
@@ -19,6 +20,7 @@ All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada 
 - Funk Hole: corrigimos erros internos que o jogo registrava nessa pista. Não vimos diferença na tela.
 - O seu PC monta o jogo de novo depois desta atualização. O save e os ajustes ficam.
 - Problema conhecido: na primeira partida depois do PREPARAR, a tela pode congelar de 1 a 3 segundos em dois momentos de carga (a entrada no Pod e a apresentação da pista). Vimos isso em 2 de 2 testes com a placa de vídeo sem nada guardado, num PC ocupado. Não aconteceu durante a corrida. O conserto está planejado para a próxima versão.
+- Problema conhecido: num teste longo, o jogo travou ao carregar a 6ª corrida seguida e precisou ser fechado. Estamos procurando a causa. Se acontecer com você, feche o jogo e abra de novo.
 
 ## v0.1.1-exp7 (experimental)
 
