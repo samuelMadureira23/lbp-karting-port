@@ -9,12 +9,14 @@ All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada 
 - Speed: we have not yet measured this version against the previous one.
 - Your PC builds the game again after this update. Your save and settings are kept.
 - Known issue: on the very first game after PREPARE, the screen can freeze for 1 to 3 seconds in two loading moments (entering the Pod and the track intro). We saw it on a busy PC, with a graphics driver that had nothing stored. It did not happen during the race.
+- Known issue: at resolutions above 720p, water can be drawn wrong (its reflections and transparency read the wrong part of the screen). We found this in our code and have not photographed it in the game yet. 720p, the default, is not affected. A fix is planned for the next version.
 
 **PT**
 - Consertamos a trava ao carregar a 6ª corrida da mesma sessão. O nosso código de vídeo escrevia zeros por cima da memória do jogo. Sem o conserto, o jogo travou em 3 de 3 testes. Com ele, fizemos 8 corridas seguidas duas vezes, sem travar. Não testamos mais de 8 corridas na mesma sessão.
 - Velocidade: ainda não medimos esta versão contra a anterior.
 - O seu PC monta o jogo de novo depois desta atualização. O save e os ajustes ficam.
 - Problema conhecido: na primeira partida depois do PREPARAR, a tela pode congelar de 1 a 3 segundos em dois momentos de carga (a entrada no Pod e a apresentação da pista). Vimos isso num PC ocupado, com a placa de vídeo sem nada guardado. Não aconteceu durante a corrida.
+- Problema conhecido: em resoluções acima de 720p, a água pode sair errada (o reflexo e a transparência usam o ponto errado da tela). Achamos isso no nosso código e ainda não fotografamos no jogo. Em 720p, o padrão, não acontece. O conserto está previsto para a próxima versão.
 
 ## v0.1.1-exp8 (experimental)
 
