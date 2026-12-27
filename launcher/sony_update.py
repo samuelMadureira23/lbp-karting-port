@@ -452,13 +452,13 @@ def _replace_retry(src, dst, tries=10, sleep=time.sleep):
 
 
 def install(chain, root=None, progress=None, log=print, opener=urllib.request.urlopen, ref=None, keep_pkgs=False,
-            free_bytes=None):
+            free_bytes=None, title=TITLE):
     """Baixa, confere e extrai a cadeia. Devolve a pasta pronta (forma de dev_hdd0/game/NPUA80848).
     progress(fase, fração 0..1, info): fase 'baixar' (info mb, total_mb) ou 'extrair' (info n, de). A pasta só troca de lugar no fim (nada pela metade como 'pronto')."""
     ref = ref or {}
     root = Path(root or default_root())
-    pkg_dir, final = root / "pkg", root / TITLE
-    stage = root / (TITLE + ".novo")
+    pkg_dir, final = root / "pkg", root / title
+    stage = root / (title + ".novo")
     need = 2 * sum(p.size for p in chain) + (256 << 20)            # PKG + extraído + folga
     free = free_bytes if free_bytes is not None else free_gb(root) * 2 ** 30
     if free < need:
@@ -488,7 +488,7 @@ def install(chain, root=None, progress=None, log=print, opener=urllib.request.ur
         pk.extract(stage, progress=lambda d, t, i=i: progress and progress(
             "extrair", (i + d / t) / len(paths), {"n": i + 1, "de": len(paths)}))
     import core
-    ok, lines = core.check_update(stage)
+    ok, lines = core.check_update(stage, title)
     for ln in lines:
         log("  " + ln)
     if not ok:

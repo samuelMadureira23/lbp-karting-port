@@ -176,11 +176,13 @@ class GanchosTests(Base):
         rt = self.P["tarefas"] / "lifted_rt"
         shutil.rmtree(rt, ignore_errors=True)
         funcs = {t: ["%s_spu_func_%08X" % (t, ea)] for t, (_fp, ea) in self.TAREFAS.items()}
-        funcs["t353_20"] = ["t353_20_spu_func_%08X%s" % (a, s) for a in (0x6D08, 0x7978) for s in ("", "_z")]
+        funcs["t353_20"] = ["t353_20_spu_func_%08X%s" % (a, s) for a in (0x6D08, 0x7978, 0x8460, 0x8670, 0x9968) for s in ("", "_z")]
+        fim = "        if (ctx->gpr[3]._u32[0] == 0) { ctx->pc = 0x9968; g_spu_trampoline_fn = t353_20_spu_func_00009968%s; return; }\n"
+        corpo = {"t353_20_spu_func_00008670" + s: fim % s for s in ("", "_z")}      # o fim da lista de malhas, onde o mapa entra (T-489)
         for t, fs in funcs.items():
             (rt / t).mkdir(parents=True)
-            (rt / t / "spu_recomp.c").write_text('#include "spu_recomp.h"\n' + "".join("void %s(spu_context* ctx) {\n}\n" % f for f in fs), encoding="utf-8")
-        (rt / "t353_register.c").write_text("".join('spu_t353_register(0x%sULL, 1, "%s");\n' % (fp, t) for t, (fp, _ea) in self.TAREFAS.items()
+            (rt / t / "spu_recomp.c").write_text('#include "spu_recomp.h"\n' + "".join("void %s(spu_context* ctx) {\n%s}\n" % (f, corpo.get(f, "")) for f in fs), encoding="utf-8")
+        (rt / "t353_register.c").write_text("".join('spu_t353_register(0x%sULL, 1, "%s");\n' % (fp, t) for t, (fp, _ea) in {**self.TAREFAS, "t353_20": ("ECC480370C889455", 0)}.items()
                                                     if t not in self.sem), encoding="utf-8")
 
     def roda(self, troca=None):
@@ -199,9 +201,14 @@ class GanchosTests(Base):
     def test_ganchos_entram_no_lift(self):
         self.roda()
         rt = self.P["tarefas"] / "lifted_rt"
-        self.assertEqual(self.cmds, ["lift_spu_tarefas.py", "ecc4_ganchos.py", "spline_ganchos.py"])
+        self.assertEqual(self.cmds, ["lift_spu_tarefas.py", "ecc4_ganchos.py", "spline_ganchos.py", "mapa20_ganchos.py"])
         self.assertEqual(kit.tarefas_com_gancho(rt, "t432_spline_hook"), sorted(self.TAREFAS))
-        self.assertEqual(kit.tarefas_com_gancho(rt, "t411_ecc4_cull_hook"), ["t353_20"])
+        for f in ("t411_ecc4_cull_hook", "t432_mapa_inicio", "t432_mapa_desvia", "t432_mapa_confere"):
+            self.assertEqual(kit.tarefas_com_gancho(rt, f), ["t353_20"])
+        c = (rt / "t353_20" / "spu_recomp.c").read_text(encoding="utf-8")
+        self.assertEqual(c.count("if (t432_mapa_desvia(ctx) || ctx->gpr[3]._u32[0] == 0) { ctx->pc = 0x9968;"), 2)     # a comum e a AVX-512
+        self.roda()                                                    # montar de novo nao poe duas vezes
+        self.assertEqual((rt / "t353_20" / "spu_recomp.c").read_text(encoding="utf-8"), c)
         for t, (_fp, ea) in self.TAREFAS.items():
             self.assertIn("if (t432_spline_hook(ctx, 0x%X, " % ea, (rt / t / "spu_recomp.c").read_text(encoding="utf-8"))
 
@@ -215,6 +222,14 @@ class GanchosTests(Base):
             self.roda({"spline_ganchos.py": lambda: None})           # o script saiu com 0 e não pôs nada
         self.sem = ("t353_05",)                                      # uma imagem fora do lift: o próprio script acusa
         with self.assertRaises(kit.MontarError):
+            self.roda()
+
+    def test_mapa_da_20_sem_script_ou_sem_efeito_para(self):
+        """T-489: a chave SPU_ECC4_MAPA sem os 3 ganchos nao faz nada, e o exe compila igual: o PREPARAR tem de parar."""
+        with self.assertRaisesRegex(kit.MontarError, "t432_mapa_inicio entrou em 0 de 1"):
+            self.roda({"mapa20_ganchos.py": lambda: None})
+        (self.root / "tools" / "semrpcs3b" / "t432" / "mapa20_ganchos.py").unlink()
+        with self.assertRaisesRegex(kit.MontarError, "mapa20_ganchos.py"):
             self.roda()
 
     def test_sdk_antigo_nao_pede_o_gancho_novo(self):

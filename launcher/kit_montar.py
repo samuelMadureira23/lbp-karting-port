@@ -452,6 +452,7 @@ SPU_TWIN = "11,20"
 GANCHOS = (
     ("ecc4_cull.c", "tools/spu60/ecc4_ganchos.py", {"t411_ecc4_cull_hook": 1, "t411_ecc4_lot_shadow": 1}),
     ("spline_search.c", "tools/semrpcs3b/t432/spline_ganchos.py", {"t432_spline_hook": 3}),
+    ("ecc4_mapa.c", "tools/semrpcs3b/t432/mapa20_ganchos.py", {"t432_mapa_inicio": 1, "t432_mapa_desvia": 1, "t432_mapa_confere": 1}),
 )
 
 

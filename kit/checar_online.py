@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import configparser
+import json
 import os
 import shutil
 import socket
@@ -57,7 +58,12 @@ def main(argv=None) -> int:
     ap.add_argument("--so-arquivos", action="store_true", help="so Python e arquivos (sem rede nem ini)")
     ap.add_argument("--ini", default=os.environ.get("PORT_SETTINGS_INI") or str(RAIZ / "port_settings.ini"))
     a = ap.parse_args(argv)
-    print("Online do LBP Karting: este PC pode hospedar?\n")
+    try:
+        versao = json.loads((RAIZ / "launcher" / "release.json").read_text("utf-8"))["version"]
+    except (OSError, ValueError, KeyError):
+        versao = "desconhecida"
+    print("Online do LBP Karting: este PC pode hospedar?")
+    print(f"Versao do port neste PC: {versao} (o amigo deve usar a mesma)\n")
 
     v = sys.version_info
     linha(v >= (3, 10), f"Python {v.major}.{v.minor} ({sys.executable})", "instale o Python 3.11+ de python.org")

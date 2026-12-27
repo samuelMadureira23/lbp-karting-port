@@ -124,8 +124,25 @@ EN = {
     "{codigo} ({tipo}, {regiao})": "{codigo} ({tipo}, {regiao})",
     "{codigo} ({tipo})": "{codigo} ({tipo})",
     "ERRO: {pasta} não é o LBP Karting digital americano ({certo})": "ERROR: {pasta} is not the American digital LBP Karting ({certo})",
-    "Achei {achados} em {onde}. Essa edição não serve: o port só funciona com o código {certo}, a edição digital americana do LittleBigPlanet Karting.": "Found {achados} in {onde}. That edition does not work: the port only works with the code {certo}, the American digital edition of LittleBigPlanet Karting.",
-    "Não há jogo em {onde}. Em \"Pasta do jogo…\", escolha a pasta {certo}: ela tem PARAM.SFO e USRDIR dentro e, no RPCS3, fica em dev_hdd0\\game. Se o seu jogo está em .pkg, escolha a pasta dele em \"Pasta dos .pkg…\".": "There is no game in {onde}. With \"Game folder…\", choose the {certo} folder: it has PARAM.SFO and USRDIR inside and, in RPCS3, it is in dev_hdd0\\game. If your game is in .pkg files, choose their folder with \"Package folder…\".",
+    "Achei {achados} em {onde}. Essa edição não serve: o port só funciona com as edições americanas do LittleBigPlanet Karting, a digital ({certo}) e a de disco ({disco}).": "Found {achados} in {onde}. That edition does not work: the port only works with the American editions of LittleBigPlanet Karting, the digital one ({certo}) and the disc one ({disco}).",
+    "{u} atualizações": "{u} updates",
+    "não precisa (disco)": "not needed (disc)",
+    "Montando o jogo a partir do disco (pode levar alguns minutos)...": "Building the game from the disc (may take a few minutes)...",
+    "Decriptando o EBOOT do disco...": "Decrypting the disc's EBOOT...",
+    "Disco montado: {n} arquivos.": "Disc installed: {n} files.",
+    "espaço livre insuficiente: precisa de {n} GB, tem {tem} GB": "not enough free space: needs {n} GB, has {tem} GB",
+    "{nome} está incompleto ou estragado": "{nome} is incomplete or damaged",
+    "{nome}: a ISO está incompleta ou estragada": "{nome}: the ISO is incomplete or damaged",
+    "{nome} não é uma ISO de disco": "{nome} is not a disc ISO",
+    "{nome} não tem PS3_GAME/PARAM.SFO: não é um disco de PS3": "{nome} has no PS3_GAME/PARAM.SFO: it is not a PS3 disc",
+    "{nome} ainda está com a criptografia do disco: o launcher só lê a ISO já aberta ou a pasta com PS3_GAME.": "{nome} still has the disc encryption: the launcher only reads an already decrypted ISO or the folder with PS3_GAME.",
+    "{nome}: falta o {big} ou o {desc} do disco (PS3_GAME/USRDIR/DATA/SCEA)": "{nome}: the disc's {big} or {desc} is missing (PS3_GAME/USRDIR/DATA/SCEA)",
+    "{nome}: falta o PS3_GAME/USRDIR/EBOOT.BIN": "{nome}: PS3_GAME/USRDIR/EBOOT.BIN is missing",
+    "{nome}: o {big} está incompleto": "{nome}: {big} is incomplete",
+    "{nome} saiu com o tamanho errado: o disco está incompleto ou estragado": "{nome} came out with the wrong size: the disc is incomplete or damaged",
+    "bloco do {big} estragado": "damaged block in {big}",
+    "{desc} não reconhecido": "{desc} not recognized",
+    "Não há jogo em {onde}. Em \"Pasta do jogo…\", escolha a pasta {certo}: ela tem PARAM.SFO e USRDIR dentro e, no RPCS3, fica em dev_hdd0\\game. Se o seu jogo é de disco, escolha a pasta que tem a ISO ou a PS3_GAME. Se está em .pkg, escolha a pasta dele em \"Pasta dos .pkg…\".": "There is no game in {onde}. With \"Game folder…\", choose the {certo} folder: it has PARAM.SFO and USRDIR inside and, in RPCS3, it is in dev_hdd0\\game. If your game is on disc, choose the folder that has the ISO or PS3_GAME. If it is in .pkg files, choose their folder with \"Package folder…\".",
     "Os .pkg do jogo estão em {onde}: escolha essa pasta em \"Pasta dos .pkg…\", não em \"Pasta do jogo…\".": "The game's .pkg files are in {onde}: choose that folder with \"Package folder…\", not with \"Game folder…\".",
     "{onde} já é a pasta do jogo instalado: escolha essa pasta em \"Pasta do jogo…\", não em \"Pasta dos .pkg…\".": "{onde} is already the installed game's folder: choose it with \"Game folder…\", not with \"Package folder…\".",
     "O jogo está uma pasta para dentro: em \"Pasta do jogo…\", escolha {onde}.": "The game is one folder deeper: with \"Game folder…\", choose {onde}.",
@@ -306,3 +323,21 @@ for arrow in "↑↓←→":
 EN.update({"Limite de quadros": "Frame rate limit", "Sem limite": "Unlimited",
            "Limite de quadros: gasta menos CPU; em tela acima de 60 Hz fica menos fluido.":
                "Frame rate limit: uses less CPU, but looks less smooth on displays above 60 Hz."})
+
+# T-467: aviso de versoes diferentes no online (online_versao.py)
+EN.update({
+    "Conferindo a versão do seu amigo…": "Checking your friend's version…",
+    "Versões diferentes": "Different versions", "Jogar mesmo assim?": "Play anyway?",
+    "Seu amigo ainda não abriu a partida, ou o IP dele está errado. Peça para ele abrir o jogo primeiro.":
+        "Your friend has not opened the game yet, or the IP is wrong. Ask them to open the game first.",
+    "Seu amigo usa uma versão mais antiga do port. Se algo der errado na corrida, atualizem os dois.":
+        "Your friend has an older version of the port. If something goes wrong in the race, both of you should update.",
+    "Seu amigo usa a versão {dele} e você usa a {minha}. Elas não funcionam juntas no online. Atualizem os dois para a mesma versão.":
+        "Your friend has version {dele} and you have {minha}. They do not work together online. Both of you should update to the same version.",
+    "Seu amigo usa a versão {dele} e você usa a {minha}. Dá para jogar assim.":
+        "Your friend has version {dele} and you have {minha}. You can still play.",
+    "{nome} usa a versão {dele} e você usa a {minha}. Elas não funcionam juntas no online. Atualizem os dois para a mesma versão.":
+        "{nome} has version {dele} and you have {minha}. They do not work together online. Both of you should update to the same version.",
+    "{nome} usa a versão {dele} e você usa a {minha}. Dá para jogar assim.":
+        "{nome} has version {dele} and you have {minha}. You can still play.",
+})

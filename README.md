@@ -23,9 +23,13 @@ PC; the PS3 system libraries are reimplemented. It is not an emulator.
 ## Requirements
 
 - Windows 10 or 11, 64-bit, and a DirectX 12 graphics card with an up-to-date driver.
-- **Your own US digital copy of LittleBigPlanet Karting (NPUA80848)**: your own `.pkg` files and **your own license**
-  (the `.rap` file), or the game already installed in RPCS3. The launcher only uses what you provide; it never downloads,
-  creates or bypasses a license, and the license never leaves your PC. **The disc version is not supported.**
+- **Your own US copy of LittleBigPlanet Karting**, in one of the two editions. Other regions do not work.
+  - **Digital (NPUA80848)**: your own `.pkg` files and **your own license** (the `.rap` file), or the game already installed
+    in RPCS3.
+  - **Disc (BCUS98254)**: the folder with your ISO, already decrypted, or with `PS3_GAME`. No `.rap` is needed. The launcher
+    does not handle disc encryption.
+- The launcher only uses what you provide; it never downloads, creates or bypasses a license, and the license never leaves
+  your PC.
 - The game must be on version 1.20. The launcher uses the updates you have, or asks before downloading them from Sony's
   official server.
 - [Python 3.11 or newer](https://www.python.org/downloads/) with *tcl/tk* ticked. The launcher is written in Python.

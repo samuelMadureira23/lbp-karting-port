@@ -34,7 +34,12 @@ log = logging.getLogger("gameserver")
 MAGIC = 0x012DFC36
 T_RESET, T_KEEPALIVE, T_SYN, T_ACK, T_XML, T_JOGO_NC, T_JOGO = 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66
 FRAG = 0x400
-REENVIO_MS = (500, 700, 1400, 4000)
+REENVIO_MS = (500, 700, 1400, 4000)      # o ritmo do proprio jogo
+# T-467: cada pacote perdido segura todos os seguintes (o jogo entrega em ordem). Com a ida e volta medida pelos ACKs, o
+# reenvio sai logo depois do prazo em que a resposta deveria ter vindo, e nunca espera mais de 1 s. LBPK_REENVIO_FIXO=1 volta
+# aos tempos fixos.
+REENVIO_FIXO = os.environ.get("LBPK_REENVIO_FIXO") == "1"
+RTO_MIN_MS, RTO_MAX_MS = 150, 1000
 # Queda (T-267 O-5b): o cliente manda keepalive 0x61 a cada ~8-9 s mesmo parado no lobby (o5b3: 8 em 70 s) e, correndo,
 # 0x65 o tempo todo; 25 s sem nada = caiu (fechou o jogo, perdeu a rede). LBPK_INATIVO_S troca.
 INATIVO_S = float(os.environ.get("LBPK_INATIVO_S", "25"))
@@ -120,6 +125,8 @@ class Conexao:
     dono: bool = False         # hospedeiro da partida: recebe o destino 0xFE/0xFFFE
     id_rede: int | None = None  # o id que o proprio cliente poe no byte [1] dos 0x65/0x66 (o4s: 01)
     host_partes: dict = field(default_factory=dict)    # msg_id -> [bytes] (mensagem ao anfitriao em pedacos)
+    rtt: float = 0.0           # ida e volta em ms (media movel; 0 = ainda nao medida) e a variacao dela
+    rtt_var: float = 0.0
     nome: str = ""             # nome do jogador (o gamemanager poe no joinGameCompleted; T-267 O-5b)
 
 
@@ -180,11 +187,34 @@ class GameServer:
         self.sock.close()
 
     # --- envio ---
-    def _manda(self, c: Conexao, pkt: bytes, confiavel: bool = False) -> None:
+    @staticmethod
+    def _espera(c: Conexao, tentativas: int) -> float:
+        """Segundos ate reenviar um pacote que ja saiu `tentativas` vezes sem ACK."""
+        if REENVIO_FIXO or not c.rtt:
+            return REENVIO_MS[min(tentativas, 4) - 1] / 1000
+        base = max(RTO_MIN_MS, c.rtt + max(30.0, 4 * c.rtt_var))
+        return min(RTO_MAX_MS, base * (1, 1.5, 2, 3)[min(tentativas, 4) - 1]) / 1000
+
+    def _manda(self, c: Conexao, pkt: bytes, confiavel: bool = False, ao_ack=None) -> None:
         self.sock.sendto(pkt, c.addr)
         if confiavel:
             seq = struct.unpack_from(">I", pkt, 4)[0]
-            c.pendentes[(pkt[0], seq)] = [pkt, time.monotonic() + REENVIO_MS[0] / 1000, 1]
+            t = time.monotonic()
+            c.pendentes[(pkt[0], seq)] = [pkt, t + self._espera(c, 1), 1, t, ao_ack]
+
+    def _confirmado(self, c: Conexao, tipo: int, seq: int) -> None:
+        p = c.pendentes.pop((tipo, seq), None)
+        if p is None:
+            return
+        if p[2] == 1:       # so o que nao foi reenviado mede a ida e volta (senao nao se sabe de qual envio e o ACK)
+            m = (time.monotonic() - p[3]) * 1000
+            if not c.rtt:
+                c.rtt, c.rtt_var = max(m, 1.0), m / 2
+            else:
+                c.rtt_var += (abs(m - c.rtt) - c.rtt_var) / 4
+                c.rtt += (m - c.rtt) / 8
+        if p[4]:
+            p[4]()
 
     def _reenvia(self) -> None:
         t = time.monotonic()
@@ -195,8 +225,8 @@ class GameServer:
             for k, v in list(c.pendentes.items()):
                 if t >= v[1]:
                     self.sock.sendto(v[0], c.addr)
-                    v[1] = t + REENVIO_MS[min(v[2], 3)] / 1000
                     v[2] += 1
+                    v[1] = t + self._espera(c, v[2])
 
     def _remove(self, c: Conexao, motivo: str) -> None:
         """Fim de uma conexao (com a trava tomada): sai da tabela e avisa os ouvintes de ao_sair."""
@@ -220,14 +250,15 @@ class GameServer:
                 self._remove(c, motivo)
             return len(alvo)
 
-    def envia_xml(self, c: Conexao, t: bombd.Transacao) -> None:
+    def envia_xml(self, c: Conexao, t: bombd.Transacao, ao_ack=None) -> None:
         dados = bombd.encode_transacao(t) + bytes(1)
         log.info("gameserver -> %s %s:%s %s", c.addr, t.service, t.method, t.params)
         partes = [dados[i:i + FRAG] for i in range(0, len(dados), FRAG)] or [b""]
         mid = c.msg_id
         c.msg_id = (c.msg_id + 1) & 0xFFFF
         for i, p in enumerate(partes):
-            self._manda(c, xml_pkt(c.chave, c.s_seq, mid, i == len(partes) - 1, p), confiavel=True)
+            self._manda(c, xml_pkt(c.chave, c.s_seq, mid, i == len(partes) - 1, p), confiavel=True,
+                        ao_ack=ao_ack if i == len(partes) - 1 else None)
             c.s_seq = (c.s_seq + 1) & 0xFFFFFFFF
 
     def envia_jogo(self, c: Conexao, dados: bytes, remetente: int = 0xFE, destino: int | None = None) -> None:
@@ -281,7 +312,7 @@ class GameServer:
         elif c is None:
             log.info("%s: tipo 0x%02x sem conexao (ignorado)", addr, tipo)
         elif tipo == T_ACK:
-            c.pendentes.pop((pkt[1], struct.unpack_from(">I", pkt, 4)[0]), None)
+            self._confirmado(c, pkt[1], struct.unpack_from(">I", pkt, 4)[0])
         elif tipo == T_KEEPALIVE:
             self.sock.sendto(ack(T_KEEPALIVE, struct.unpack_from(">I", pkt, 4)[0]), addr)
         elif tipo == T_XML:
@@ -344,8 +375,9 @@ class GameServer:
                 log.info("gameserver <- %s %s:%s %s", c.addr, t.service, t.method,
                          [(k, v if len(v) < 60 else v[:57] + "...") for k, v in t.params])
                 self.eventos.append(f"{t.service}:{t.method}")
+                pronto = self._ao_pronto(c, t)
                 for r in self.ao_xml(self, c, t) or []:
-                    self.envia_xml(c, r)
+                    self.envia_xml(c, r, ao_ack=pronto)
 
     def _jogo(self, c: Conexao, pkt: bytes) -> None:
         if not _confere_h16(c.chave, pkt, 12):
@@ -415,14 +447,24 @@ class GameServer:
             self.sock.sendto(_com_h16(d.chave, pkt[:6] + bytes(2) + pkt[8:8 + n], 6), d.addr)
 
     # --- camada de cima (XML do bombd) ---
+    def _ao_pronto(self, c: Conexao, t: bombd.Transacao):
+        """O joinGameCompleted (TCP) so pode sair depois que o jogo TEM a resposta do timeSync (UDP): so ai ele esta no
+        estado que o aceita. Antes saia 0,2 s depois do envio, e com atraso ou perda chegava primeiro (T-467)."""
+        if t.service != "connect" or t.method != "timeSyncRequest" or c.sid not in self.ao_pronto:
+            return None
+        cb = self.ao_pronto.pop(c.sid)
+
+        def dispara():
+            tm = threading.Timer(0.2, cb, args=(c,))
+            tm.daemon = True
+            tm.start()
+        return dispara
+
     @staticmethod
     def _xml_padrao(srv: "GameServer", c: Conexao, t: bombd.Transacao):
         if t.service == "connect" and t.method == "startConnect":
             return [t.reply(gameserver="true", serverTime=bombd.server_time())]
         if t.service == "connect" and t.method == "timeSyncRequest":
-            cb = srv.ao_pronto.get(c.sid)
-            if cb:     # depois da resposta: o cliente ja esta no estado EstablishGameserverConnection
-                threading.Timer(0.2, cb, args=(c,)).start()
             return [t.reply(serverTime=bombd.server_time())]
         if t.method == "logClientMessage":
             log.warning("gameserver LOG DO JOGO: %s", t.get("message"))

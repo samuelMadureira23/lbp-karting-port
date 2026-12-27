@@ -87,6 +87,24 @@ class DlcInstallTests(unittest.TestCase):
         self.assertIn("outro jogo", str(cm.exception))
         self.assertFalse((upd / "USRDIR/entitlements").exists())
 
+    def test_disc_folder_takes_disc_dlc(self):
+        """T-484: na pasta montada pelo disco entra a DLC do disco, e só ela; na digital, só a digital."""
+        cid = "UP9000-BCUS98254_00-LBPKDLCTESTE00001"
+        upd = update_dir(self)
+        (upd / "PARAM.SFO").write_bytes(su.make_sfo(title="BCUS98254"))
+        with self.assertRaises(di.DlcError):                                       # disco sem a marca do PREPARAR
+            di.install([dlc_pkg(self, cid=cid)], upd, log=lambda s: None)
+        (upd / core.DISC_MARK).write_text("{}", encoding="utf-8")
+        with self.assertRaises(di.DlcError) as cm:
+            di.install([dlc_pkg(self)], upd, log=lambda s: None)
+        self.assertIn("NPUA80848", str(cm.exception))
+        self.assertFalse((upd / "USRDIR/DRM-0000001.EDAT").exists())
+        res = di.install([dlc_pkg(self, cid=cid)], upd, log=lambda s: None)
+        self.assertEqual(res["edat"], 2)
+        self.assertTrue((upd / "USRDIR/DRM-0000002.EDAT").is_file())
+        with self.assertRaises(di.DlcError):
+            di.install([dlc_pkg(self, cid=cid)], update_dir(self), log=lambda s: None)
+
     def test_update_pkg_refused(self):
         upd = update_dir(self)
         bad = dlc_pkg(self, extra={"USRDIR/EBOOT.BIN": b"outro"})

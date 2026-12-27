@@ -32,6 +32,7 @@ import controles_ui  # noqa: E402
 import nucleo as _nucleo  # noqa: E402
 import core  # noqa: E402
 import i18n  # noqa: E402
+import online_versao  # noqa: E402
 from nucleo import online, recursos, report_form
 from i18n import t  # noqa: E402
 
@@ -1148,7 +1149,7 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
     def prep_ready(self):
         st = core.load_state()
         e = Path(st["elf"]) if st.get("elf") else None
-        return bool(e and e.is_file() and st.get("elf_sha256") == core.reference()["elf_sha256"])
+        return bool(e and e.is_file() and core.known_elf(st.get("elf_sha256")))
 
     def prep_refresh(self):
         def work():
@@ -1164,14 +1165,19 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         none = t("não encontrado")
         why = found.get("why") or {}
         bad = f"  ({t('não serve')})"
-        if found["games"]:
+        if found.get("disc"):                          # T-484: a edição de disco (a ISO ou a pasta escolhida, ou a já montada)
+            ver = core.game_info(found["games"][0])[1] if found["games"] else None
+            self.rows["game"].config(text=f"{short(found['disc'])}  ({t('disco')}{', v' + ver if ver else ''})")
+        elif found["games"]:
             _ok, ver, _l = core.game_info(found["games"][0])
             self.rows["game"].config(text=short(found["games"][0]) + (f"  (v{ver})" if ver else bad))
         else:
             self.rows["game"].config(text=none)
-        self.rows["lic"].config(text=short(found["raps"][0]) + (bad if "lic" in why else "") if found["raps"] else none)
+        self.rows["lic"].config(text=t("não precisa (disco)") if found.get("disc") else
+                                short(found["raps"][0]) + (bad if "lic" in why else "") if found["raps"] else none)
         pk = found["pkgs"]
-        self.rows["pkgs"].config(text=t("jogo {b} + {u} atualizações").format(b=len(pk["base"]), u=len(pk["updates"]))
+        only_ups = t("{u} atualizações").format(u=len(pk["updates"])) if found.get("disc") and pk["updates"] else None
+        self.rows["pkgs"].config(text=only_ups or t("jogo {b} + {u} atualizações").format(b=len(pk["base"]), u=len(pk["updates"]))
                                  + (bad if "pkgs" in why else "") if (pk["base"] or pk["updates"]) else none)
         if why:                                        # cada motivo uma vez, na ordem das linhas
             self.prep_why.configure(text="\n".join(dict.fromkeys(t(why[k]) for k in ("game", "lic", "pkgs") if k in why)))
@@ -1396,6 +1402,25 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         if not cmd:
             self.play_msg.configure(text=t("Não achei o exe do jogo. Clique em PREPARAR O JOGO."))
             return
+        # T-467: quem entra na partida de um amigo confere antes se a versao dele combina (fora da janela: ate 2 s)
+        addr = online_versao.endereco(self.vals)
+        if addr:
+            self.play_msg.configure(text=t("Conferindo a versão do seu amigo…"))
+            nick = self.vals["online", "nick"].strip()
+            self.proc = _Conferindo()                 # um segundo clique em JOGAR nao abre outro jogo
+            self.bg(lambda: self.ui(self._play_checked, cmd, online_versao.pergunta(addr, nick)))
+            return
+        self._open_game(cmd)
+
+    def _play_checked(self, cmd, answer):
+        self.proc = None
+        case, note = online_versao.aviso(answer, t)
+        if case == "rede" and not messagebox.askyesno(t("Versões diferentes"), note + "\n\n" + t("Jogar mesmo assim?")):
+            self.play_msg.configure(text=note)
+            return
+        self._open_game(cmd, note)
+
+    def _open_game(self, cmd, note=""):
         argv, env, cwd = cmd
         logs = core.logs_dir()
         try:
@@ -1411,9 +1436,18 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         if self.st.pop("save_novo", None):          # save limpo vale para UMA partida
             self.adv_save_novo.set(False)
             core.save_state(self.st)
-        self.play_msg.configure(text=t("Abrindo o jogo… Pode levar alguns segundos (a fila espera a vaga do Dono). Para sair, feche a janela do jogo."))
+        opening = t("Abrindo o jogo… Pode levar alguns segundos (a fila espera a vaga do Dono). Para sair, feche a janela do jogo.")
+        self.play_msg.configure(text=f"{note}\n{opening}" if note else opening)
         self.refresh_status()
+        self._host_poll = 0
         self._play_poll = self.after(3000, self.poll_play)
+
+    def _friends_versions(self):
+        """Fora da janela: pergunta ao servidor deste PC quem entrou com outra versao e mostra."""
+        addr = online.pick_my_ip(online.local_ipv4s())
+        notes = online_versao.avisos_de_quem_hospeda(online_versao.pergunta(addr if addr.startswith("26.") else "127.0.0.1"), t)
+        if notes:
+            self.ui(lambda: self.play_msg.configure(text="\n".join(notes)))
 
     def poll_play(self):
         self._play_poll = None
@@ -1422,11 +1456,20 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         rc = self.proc.poll()
         if rc is None:
             self._play_poll = self.after(3000, self.poll_play)
+            self._host_poll += 1
+            if self._host_poll % 5 == 0 and self.vals["online", "hospedar"] == "sim":     # T-467: a cada 15 s, quem hospeda
+                self.bg(self._friends_versions)
             return
         self.proc = None
         self.play_msg.configure(text=t("O jogo fechou. Log: user\\logs\\last_run.log") if rc == 0 else
                                 t("O jogo fechou com erro (código {c}). Veja user\\logs\\last_run.log.").format(c=rc))
         self.refresh_status()
+
+
+class _Conferindo:
+    """No lugar do processo do jogo enquanto a versao do amigo e conferida."""
+    def poll(self):
+        return None
 
 
 def short(p, n=60):

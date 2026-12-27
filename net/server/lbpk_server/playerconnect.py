@@ -13,12 +13,15 @@ from __future__ import annotations
 import base64
 import binascii
 import datetime as _dt
+import json
 import logging
 import re
 import urllib.parse
+import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape, quoteattr
 
+from . import versao
 from .sessoes import Sessao, Sessoes
 from .ticket import parse_ticket
 
@@ -172,7 +175,16 @@ class PlayerConnectServer(ThreadingHTTPServer):
         self.ultimo_por_ip: dict[str, str] = {}
         self.eventos: list[str] = []
         self.nao_atendidos: list[str] = []
+        self.anuncia_para = lambda _ip: bombd_host   # o __main__ troca pela do bombd (T-467)
+        self.minha_versao = versao.do_port()       # T-467
+        self.versoes: dict[str, dict] = {}         # ip -> {'versao', 'rede', 'nick'} que o launcher dele disse
         self.eula_aceita = False   # --eula-aceita: responde is_accepted=true (o run por pad nao aceita; T-236)   # caminhos que o jogo pediu e nao conhecemos (para o O-2/O-3)
+
+
+    def server_bind(self) -> None:
+        """Sem o socket.getfqdn() do HTTPServer: a busca reversa do IP prendia a subida do servidor por ~2 s (T-467)."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -274,6 +286,7 @@ class _Handler(BaseHTTPRequestHandler):
         if m:
             return self._policy_accept(p)
         fn = {
+            versao.CAMINHO: self._versao,
             "session/login_np.xml": self._login,
             "session/ping.xml": self._ping,
             "session/set_presence.xml": self._presence,
@@ -306,6 +319,35 @@ class _Handler(BaseHTTPRequestHandler):
         log.warning("NAO ATENDIDO: definicao resources/%s.xml (servico ainda nao implementado)", nome)
         self._envia("not found", 404, "text/plain", status_id=None)
 
+    # --- versao do port (T-467) ---
+    def _deste_pc(self) -> bool:
+        return self.client_address[0] in ("127.0.0.1", self.connection.getsockname()[0])
+
+    def _versao(self, p) -> None:
+        """O launcher de quem entra diz a versao dele e recebe a deste PC. So quem hospeda (pedido deste mesmo PC) ve a
+        lista de quem ja se apresentou."""
+        sv, ip = self.server, self.client_address[0]
+        t = {k: v.decode("utf-8", "replace") for k, v in p.items()}
+        dele = {"versao": versao.limpa(t.get("versao")), "rede": versao.inteiro(t.get("rede")),
+                "nick": versao.nick(t.get("nick"))}
+        if dele["versao"] and (ip in sv.versoes or len(sv.versoes) < 64):
+            novo = sv.versoes.get(ip) != dele
+            sv.versoes[ip] = dele
+            if novo:
+                self._loga_versao(ip, dele["nick"] or ip)
+        out = dict(sv.minha_versao)
+        if self._deste_pc():
+            out["amigos"] = [dict(v, caso=versao.compara(sv.minha_versao, v)) for k, v in sv.versoes.items() if k != ip]
+        self._envia(json.dumps(out), ctype="application/json; charset=utf-8", status_id=None)
+
+    def _loga_versao(self, ip: str, quem: str) -> None:
+        sv = self.server
+        dele = sv.versoes.get(ip) or {}
+        caso = versao.compara(sv.minha_versao, dele)
+        log.log(logging.INFO if caso == "igual" else logging.WARNING, "VERSAO %s: %s", ip,
+                versao.texto(caso, quem, sv.minha_versao["versao"], dele.get("versao", "")))
+        sv.eventos.append(f"versao:{caso}")
+
     def _login(self, p) -> None:
         raw = p.get("ticket", b"")
         tk = parse_ticket(decode_ticket(raw)) if raw else {"formato": "ausente", "online_id": ""}
@@ -319,6 +361,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.server.ultimo_por_ip[self.client_address[0]] = s.session_id
         self.server.eventos.append(f"login:{nome}:{tk.get('formato')}")
         log.info("login: %s (player_id %d, tiquete %s, sessao %s)", nome, s.player_id, tk.get("formato"), s.session_id)
+        if not self._deste_pc():   # o proprio dono do servidor nao precisa se apresentar
+            self._loga_versao(self.client_address[0], nome)
         self._ok("<login_data" + _attrs(player_id=s.player_id, player_name=s.username, presence="ONLINE",
                                         platform=plat, login_time=_hora(), ip_address=self.client_address[0],
                                         session_id=s.session_id) + "/>", cookie=s.session_id)
@@ -373,7 +417,7 @@ class _Handler(BaseHTTPRequestHandler):
         sv = self.server
         exp = (_dt.datetime.now().astimezone() + _dt.timedelta(days=1)).strftime("%a %b %d %H:%M:%S %z %Y")
         self.server.eventos.append(f"select:{tipo}")
-        self._ok("<server" + _attrs(address=sv.bombd_host, port=sv.bombd_porta, server_private_key="",
+        self._ok("<server" + _attrs(address=sv.anuncia_para(self.client_address[0]), port=sv.bombd_porta, server_private_key="",
                                     server_type=tipo, session_uuid=s.session_id)
                  + "><ticket" + _attrs(expiration_date=exp, player_id=s.player_id, session_uuid=s.session_id,
                                        signature="0" * 32, username=s.username) + "/></server>")

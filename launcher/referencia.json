@@ -70,5 +70,78 @@
    "size": 101636816,
    "sha1": "be14e87d368a6f22321ed8d951c4d07984338b20"
   }
- ]
+ ],
+ "disco": {
+  "title": "BCUS98254",
+  "content_id": "UP9000-BCUS98254_00-UFGLBPKARTING001",
+  "elf_sha256": "34b8fb088a8671579d2e4a5655665360e552b4fd0923098e0fd2abd24b7590c9",
+  "_nota": "T-484: edicao americana de disco. O ELF 1.20 difere do digital em 6 palavras (5 = identificador de 20 bytes; 1 dado): o codigo e o mesmo. A 01.21, so do disco, e outra compilacao e fica de fora.",
+  "update_pkgs": [
+   {
+    "version": "01.01",
+    "size": 66917920,
+    "sha1": "809fd8bec18b95dc07ac8a2734195744d607b80c"
+   },
+   {
+    "version": "01.02",
+    "size": 27773968,
+    "sha1": "20e627e01310bdd4117a377c1e21de70963ed7aa"
+   },
+   {
+    "version": "01.10",
+    "size": 116037296,
+    "sha1": "e271b3f69df485b5d59b7c5226249ceb647a589b"
+   },
+   {
+    "version": "01.11",
+    "size": 71298512,
+    "sha1": "8df2a0132a75211bfd6b0a5a116b66deffc5e55a"
+   },
+   {
+    "version": "01.12",
+    "size": 59413600,
+    "sha1": "0e7af0f2198c27247ab7171be43456e89cc14477"
+   },
+   {
+    "version": "01.13",
+    "size": 62923104,
+    "sha1": "db92b44ba29a9873c39f057bfa7a4d9fb24827a7"
+   },
+   {
+    "version": "01.14",
+    "size": 86935616,
+    "sha1": "55da0ba1f6d0256fcae26bd9a2184eefc1a5b476"
+   },
+   {
+    "version": "01.15",
+    "size": 79622800,
+    "sha1": "f47ab5d5c3f8fe5b61517cbecc006d53d472bf31"
+   },
+   {
+    "version": "01.16",
+    "size": 83752608,
+    "sha1": "860a8544703ca56b201f63be5e2096ef61c2bd12"
+   },
+   {
+    "version": "01.17",
+    "size": 84563056,
+    "sha1": "184a09b61a1406bf0220a017fbee691e404a7261"
+   },
+   {
+    "version": "01.18",
+    "size": 99483584,
+    "sha1": "a582162896cb52a168c5f5eecbea4b74abdf3598"
+   },
+   {
+    "version": "01.19",
+    "size": 102580240,
+    "sha1": "2eaf84f346cbd5023a76e6cb518e8e018fc15962"
+   },
+   {
+    "version": "01.20",
+    "size": 101636608,
+    "sha1": "8f489ef6ed146ea8e0f273ede46bec837c19a657"
+   }
+  ]
+ }
 }

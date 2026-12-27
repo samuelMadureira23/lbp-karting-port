@@ -4,16 +4,17 @@ Guia curto para duas pessoas correrem juntas, cada uma no seu PC. O servidor é 
 quem hospeda. Nada passa por servidor da Sony nem por servidor de fora: só pela rede do Radmin (IPs `26.x.x.x`).
 
 **Estado:** com dois jogos no mesmo PC, a corrida vai do começo ao fim: cada um vê o kart do outro, os dois pegam itens, a tela de resultado mostra a
-mesma ordem, e a sala larga outra corrida sozinha. **Entre dois PCs ainda não foi testado.** A v0.1.1-exp4 ainda leva o servidor antigo, sem o fim de corrida.
+mesma ordem, e a sala larga outra corrida sozinha. **Entre dois PCs ainda não foi testado.** Conferido com as **v0.1.1-exp9 e exp10**, que já levam tudo o que
+este guia usa. **Usem a mesma versão nos dois PCs**: ela aparece no launcher.
 
 ## 1. O que cada um precisa
 
 | | Quem hospeda | Amigo |
 |---|---|---|
 | Radmin VPN (radmin-vpn.com, grátis) | sim | sim |
-| O port do Karting (`LBPKarting.exe` + pasta do jogo) | sim | sim |
-| Python 3 (python.org, marcar **"Add python.exe to PATH"**) | sim | não |
-| A pasta do port inteira (`net\server` e `tools\online_dns_local.py` ao lado do build) | sim | não |
+| O port do Karting, montado pelo launcher com a própria cópia do jogo | sim | sim |
+| A mesma versão do port | sim | sim |
+| Python 3.11 ou mais novo (o mesmo que montou o jogo; python.org, marcar **"Add python.exe to PATH"**) | sim, e no PATH | só para montar |
 
 > **Não mande o `LBPKarting.exe` nem a pasta montada para o amigo:** eles têm código gerado do seu jogo. O amigo baixa o mesmo
 > pacote e monta com a própria cópia do jogo.
@@ -27,10 +28,11 @@ mesma ordem, e a sala larga outra corrida sozinha. **Entre dois PCs ainda não f
 
 ## 3. Quem hospeda
 
-1. Abra o jogo e aperte **F3 → aba Online**:
-   - **Seu nick:** 3 a 16 letras, números, `_` ou `-`;
-   - **Hospedar servidor neste PC:** **Sim**.
-2. **Feche e abra o jogo de novo.** As escolhas do F3 valem ao reabrir.
+1. No launcher, abra **Configurações → Online**:
+   - **Apelido:** 3 a 16 letras, números, `_` ou `-`;
+   - marque **Hospedar neste PC**;
+   - o botão **Meu IP** mostra o seu `26.x`, que você passa ao amigo.
+2. Salve e clique em **JOGAR**. (Dá para mudar o mesmo dentro do jogo, em **F3 → Online**, mas aí é preciso fechar e abrir de novo.)
 3. Ao abrir, o jogo sobe sozinho o servidor e o DNS no IP Radmin deste PC. Não abre janela, e os dois fecham junto com o
    jogo. Os registros ficam em `online_servidor.log` e `online_dns.log`, na pasta do port.
    - Sem Radmin ligado, o servidor sobe só neste PC (`127.0.0.1`) e o amigo não consegue entrar.
@@ -50,7 +52,9 @@ mesma ordem, e a sala larga outra corrida sozinha. **Entre dois PCs ainda não f
 
 - [ ] Radmin aberto e verde, na rede criada; anote o seu IP `26.x` e passe aos amigos.
 - [ ] `python --version` no Prompt de Comando responde 3.x.
-- [ ] F3 → Online: nick preenchido e **Hospedar: Sim**; jogo **reaberto** depois disso.
+- [ ] Launcher → Online: apelido preenchido e **Hospedar neste PC** marcado antes de abrir o jogo.
+- [ ] `python kit\checar_online.py`, na pasta do port, termina em `PRONTO`.
+- [ ] Os dois launchers mostram a mesma versão.
 - [ ] Na primeira abertura, o Windows perguntou pelo Python e você liberou **redes públicas**.
 - [ ] O `online_servidor.log` (ao lado do `port_settings.ini`) tem a linha `no ar: PlayerConnect http://26.x...:10050`.
 - [ ] Nenhum outro servidor aberto (um segundo jogo com Hospedar=Sim, ou o servidor à mão): as portas ficam ocupadas.
@@ -60,11 +64,21 @@ mesma ordem, e a sala larga outra corrida sozinha. **Entre dois PCs ainda não f
 
 ## 4. Amigo
 
-1. **F3 → aba Online**:
-   - **Seu nick:** precisa ser diferente do nick de quem hospeda;
-   - **IP do servidor:** o IP `26.x` de quem hospeda;
-   - **Hospedar servidor neste PC:** **Não**.
-2. Feche e abra o jogo de novo.
+1. Espere quem hospeda abrir o jogo.
+2. No launcher, **Configurações → Online**:
+   - **Apelido:** precisa ser diferente do apelido de quem hospeda;
+   - **IP do amigo:** o IP `26.x` de quem hospeda;
+   - **Hospedar neste PC:** desmarcado.
+3. Salve e clique em **JOGAR**.
+
+### Versões diferentes
+Até a v0.1.1-exp10, o port **não avisa** quando os dois têm versões diferentes: confiram no launcher. **Depois dela**, o launcher de quem entra
+pergunta ao PC de quem hospeda e escreve na tela:
+- **"Dá para jogar assim":** as versões são diferentes, mas o online é o mesmo. O jogo abre normalmente.
+- **"Elas não funcionam juntas no online":** o launcher pergunta se você quer jogar mesmo assim. O certo é atualizar os dois.
+- **"Seu amigo ainda não abriu a partida, ou o IP dele está errado":** peça para ele abrir o jogo primeiro.
+
+Quem hospeda também vê, no launcher, o apelido e a versão de quem entrou com outra.
 
 ## 5. Na partida (os dois)
 
@@ -99,9 +113,16 @@ mesma ordem, e a sala larga outra corrida sozinha. **Entre dois PCs ainda não f
 - **Fim de corrida:** quando o primeiro cruza a linha, os outros têm 30 s para chegar; quem não chega sai como DNF. O resultado fica
   45 s na tela, com a votação da próxima pista, e a sala larga de novo sozinha.
 
-## 7. Se não entrar
+## 7. Se a internet estiver ruim
 
-- **O Quick Play não acha nada ou dá erro de conexão:** confira se o jogo foi reaberto depois do F3. A janela de texto
+- **Pegar item demora um pouco:** o jogo pede o item ao PC de quem hospeda e espera a resposta. Com `ping` de 160 ms, são cerca de 0,2 s.
+- **Alguém ficou preso ao entrar na sala:** saia e entre de novo. Até a v0.1.1-exp10 isso pode acontecer se um pacote se perder bem na hora; o conserto entra depois dela.
+- **Melhora:** cabo no lugar do Wi-Fi, e fechar downloads e vídeos nos dois PCs. Quem tem a melhor internet hospeda.
+- **Quanto é ruim?** `ping 26.x.x.x` por um minuto (`ping -n 60`) mostra o tempo e a perda. Testamos sem o segundo PC, com cópias falsas do jogo, até 300 ms de ping e 5% de perda, e a corrida foi até o fim.
+
+## 8. Se não entrar
+
+- **O Quick Play não acha nada ou dá erro de conexão:** confira o IP e a hospedagem no launcher; se mudou no F3, reabra o jogo. A janela de texto
   do jogo (stderr) mostra `[online] port_settings: servidor=...` ou `[online] hospedar: ...` logo na abertura.
 - **Amigo não conecta:**
   - o Radmin dos dois precisa estar verde na mesma rede;

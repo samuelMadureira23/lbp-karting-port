@@ -199,7 +199,7 @@ def free_bytes(path):
     return sony_update.free_gb(path) * 2 ** 30
 
 
-def install(paths, update_dir, log=print, progress=None, free=None, title=TITLE):
+def install(paths, update_dir, log=print, progress=None, free=None, title=None):
     """Instala a seleção na pasta do update (a forma de dev_hdd0/game/NPUA80848). Devolve o resumo:
     {'arquivos': n gravados, 'edat': n, 'pagos': [.edat pagos ainda sem .rap], 'rap': n .rap escolhidos,
      'liberadas': [.edat pagos liberados por um .rap], 'rap_sobrando': [.rap sem .edat], 'ignorados': [...],
@@ -207,7 +207,8 @@ def install(paths, update_dir, log=print, progress=None, free=None, title=TITLE)
     progress(feito, total) em bytes. Nada é gravado se algum .pkg da seleção for inválido."""
     import core
     upd = Path(update_dir).resolve() if update_dir else Path("")
-    ok, lines = core.check_update(upd) if update_dir else (False, [])
+    title = title or (core.folder_title(upd) if update_dir else TITLE)      # T-484: a DLC tem de ser da edição da pasta
+    ok, lines = core.check_update(upd, title) if update_dir else (False, [])
     if not ok:
         raise DlcError(NEED_UPDATE)
     pkgs, edats, raps, other = classify(paths, title)
@@ -251,7 +252,7 @@ def install(paths, update_dir, log=print, progress=None, free=None, title=TITLE)
     if raps and not (pkgs or edats) and not keys["liberadas"]:
         raise DlcError("Nenhuma DLC comprada na pasta do update para este .rap ({nomes}). Escolha também o .pkg da DLC.",
                        nomes=", ".join(p.name for p in raps[:3]))
-    ok, lines = core.check_update(upd)
+    ok, lines = core.check_update(upd, title)
     return {"arquivos": len(written), "edat": len(edat_paths), "pagos": keys["sem_rap"], "rap": len(raps),
             "liberadas": keys["liberadas"], "rap_sobrando": keys["sobrando"],
             "ignorados": [o.name for o in other], "linhas": lines,

@@ -178,6 +178,9 @@ def server_time() -> int:
     return struct.unpack(">i", struct.pack(">I", ms & 0xFFFFFFFF))[0]
 
 
+ENTRADA_RESERVA_S = float(os.environ.get("LBPK_ENTRADA_RESERVA_S", "5"))
+
+
 # ---------------------------------------------------------------- servidor
 class BombdContexto:
     """O que as conexoes compartilham: chave/certificado, sessoes, o cluster e o endereco anunciado."""
@@ -190,6 +193,13 @@ class BombdContexto:
         self.servicos = [{"nome": n, "porta": p, "protocolo": pr, "uuid": str(uuid.uuid4())} for n, p, pr in servicos]
         self.eventos: list[str] = []   # resumo para o teste e o log
         self.gameserver = None          # S5 (gameserver.GameServer), posto pelo __main__ (T-267)
+
+        # T-467 (teste da rede ruim, rede_ruim.py): "IP de quem pede=IP anunciado;..." faz um dos jogadores passar pelo
+        # intermediario e o outro nao. Vazio (sempre, fora do teste) = o mesmo IP para todos.
+        self.anuncios = dict(x.split("=", 1) for x in os.environ.get("LBPK_ANUNCIA_PARA", "").split(";") if "=" in x)
+
+    def anuncia_para(self, ip: str) -> str:
+        return self.anuncios.get(ip, self.anunciar)
 
     def servico(self, nome: str) -> dict:
         return next(s for s in self.servicos if s["nome"] == nome)
@@ -314,7 +324,7 @@ class _Handler(socketserver.BaseRequestHandler):
         ctx.eventos.append(f"startConnect:{sess.username}:{tk.get('formato', 'sem tiquete')}")
         svc = ctx.servico(self.servico_nome)
         return t.reply(bombd_version=BOMBD_VERSION, bombd_builddate="2026-11-14", bombd_OS=BOMBD_OS,
-                       bombd_ServerIP=ctx.anunciar, bombd_ServerPort=svc["porta"], serveruuid=svc["uuid"],
+                       bombd_ServerIP=ctx.anuncia_para(self.client_address[0]), bombd_ServerPort=svc["porta"], serveruuid=svc["uuid"],
                        clusteruuid=ctx.cluster_uuid, username=sess.username, userid=sess.player_id)
 
 
@@ -323,7 +333,7 @@ class DirectoryHandler(_Handler):
 
     def tx_getServiceList(self, t: Transacao) -> Transacao:
         ctx = self.ctx
-        lista = [dict(s, host=ctx.anunciar, chave=self.sessao.chave) for s in ctx.servicos]
+        lista = [dict(s, host=ctx.anuncia_para(self.client_address[0]), chave=self.sessao.chave) for s in ctx.servicos]
         ctx.eventos.append(f"getServiceList:{len(lista)}")
         return t.reply(ClusterUUID=ctx.cluster_uuid,
                        servicesList=base64.b64encode(services_list_blob(lista)).decode())
@@ -435,7 +445,7 @@ class GameManagerHandler(_Handler):
         ctx = self.ctx
         svc = ctx.servico(self.servico_nome)
         jogos = self._partidas() if ctx.gameserver is not None else {}
-        cab = (struct.pack(">II", len(jogos), 0) + self._s(ctx.cluster_uuid) + self._s(ctx.anunciar)
+        cab = (struct.pack(">II", len(jogos), 0) + self._s(ctx.cluster_uuid) + self._s(ctx.anuncia_para(self.client_address[0]))
                + self._s(str(svc["porta"])) + self._s(svc["uuid"]))
         lista = b""
         for nome, j in jogos.items():
@@ -477,7 +487,7 @@ class GameManagerHandler(_Handler):
         # joinGameCompleted vai pela TCP deste gamemanager quando o cliente terminar o RUDP (startConnect+timeSync no S5)
         gs.ao_pronto[sid] = lambda c, h=self, n=nome, j=jogo: h._join_completo(n, j, c)
         self.ctx.eventos.append(f"joinGame:{nome}")
-        return t.reply(listenIP=self.ctx.anunciar, listenPort=gs.endereco[1], hashSalt=salt, sessionId=sid)
+        return t.reply(listenIP=self.ctx.anuncia_para(self.client_address[0]), listenPort=gs.endereco[1], hashSalt=salt, sessionId=sid)
 
     # hostGame (RE func_00196C90, estado DoRequestGameHostInfo): guest, attributesCount, attributes. Resposta como a do
     # joinGame (o S5); a partida entra na lista com o jogador como dono e primeiro da playerlist.
@@ -518,7 +528,7 @@ class GameManagerHandler(_Handler):
         gs.registra(sid, salt)
         gs.ao_pronto[sid] = lambda c, h=self, n=nome, j=jogo: h._join_completo(n, j, c)
         self.ctx.eventos.append(f"hostGame:{nome}")
-        return t.reply(listenIP=self.ctx.anunciar, listenPort=gs.endereco[1], hashSalt=salt, sessionId=sid,
+        return t.reply(listenIP=self.ctx.anuncia_para(self.client_address[0]), listenPort=gs.endereco[1], hashSalt=salt, sessionId=sid,
                        gamename=jogo)
 
     # playerlist (RE func_00197814 -> func_0019B630 por entrada): entradas de 0x34 B big-endian: +0 u32 playerid,
@@ -570,7 +580,12 @@ class GameManagerHandler(_Handler):
         gs = getattr(self.ctx, "gameserver", None)
         host = getattr(gs, "ao_host", None)
         if conexao is not None and not conexao.dono and hasattr(host, "entrou"):
-            threading.Timer(0.3, host.entrou, args=(gs, conexao)).start()
+            # T-467: quem dispara a entrada e a 1a mensagem do jogo (ele so fala depois de receber o joinGameCompleted;
+            # SimServer.__call__). Com 0,3 s fixos e atraso de internet, a semente e os objetos chegavam por UDP antes do
+            # joinGameCompleted, que vem por TCP. O relogio fica so de reserva.
+            t = threading.Timer(ENTRADA_RESERVA_S, host.entrou, args=(gs, conexao))
+            t.daemon = True
+            t.start()
 
     def _prox_id(self) -> int:
         self._id_srv = getattr(self, "_id_srv", 1000) + 1
@@ -657,7 +672,7 @@ class MatchmakingHandler(_Handler):
             self._aviso("matchmakingBegin", [("matchmakingBeginTime", str(server_time()))])
             if alvo:
                 self._aviso("requestJoinGame", [("name", alvo), ("host_uuid", gm["uuid"]),
-                                                ("host_cluster_uuid", ctx.cluster_uuid), ("host_ip", ctx.anunciar),
+                                                ("host_cluster_uuid", ctx.cluster_uuid), ("host_ip", ctx.anuncia_para(self.client_address[0])),
                                                 ("host_port", str(gm["porta"])),
                                                 ("reservationKey", uuid.uuid4().hex[:16])])
                 log.info("requestJoinGame -> %s entra em %s", nome, alvo)

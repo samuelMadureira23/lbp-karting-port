@@ -2,6 +2,28 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp11 (experimental)
+
+**EN**
+- The American disc edition (BCUS98254) now works. In "Game folder…", choose the folder with the ISO or with PS3_GAME. The ISO must already be decrypted: the launcher does not handle disc keys. No .rap is needed. Tested with one disc copy: story races from start to results.
+- Saves are separate in each edition, as on the PS3: a digital save does not show up in the disc edition.
+- Vibration: the game's commands now reach the controller. It works with controllers that Windows sees as Xbox (XInput). PlayStation controllers connected directly still do not vibrate. We checked it in the logs and have not felt it on a real controller yet, so tell us how it goes.
+- Online: the launcher warns when your friend's PC uses a different version of the port. Tested only inside one PC.
+- Speed: we expect no change.
+- Your PC builds the game again after this update. Your save and settings are kept.
+- Known issue: on Turtle Island, the water still shows grey patches with stepped edges, and the ground is darker than it should be. We are looking for the cause.
+- Known issue: on the very first game after PREPARE, the screen can freeze for 1 to 3 seconds in two loading moments (entering the Pod and the track intro). It did not happen during the race.
+
+**PT**
+- A edição americana de disco (BCUS98254) agora funciona. Em "Pasta do jogo…", escolha a pasta que tem a ISO ou a PS3_GAME. A ISO precisa estar já descriptografada: o launcher não mexe com chave de disco. Não precisa de .rap. Testamos com uma cópia do disco: corridas da história, da largada ao resultado.
+- O save é separado em cada edição, como no PS3: o save da digital não aparece na de disco.
+- Vibração: os comandos do jogo agora chegam ao controle. Funciona nos controles que o Windows vê como Xbox (XInput). Controle de PlayStation ligado direto ainda não vibra. Conferimos pelos registros e ainda não sentimos num controle de verdade, então conte para a gente como ficou.
+- Online: o launcher avisa quando o PC do amigo usa outra versão do port. Testado só dentro de um PC.
+- Velocidade: não esperamos mudança.
+- O seu PC monta o jogo de novo depois desta atualização. O save e os ajustes ficam.
+- Problema conhecido: na Turtle Island, a água ainda mostra manchas cinza com degraus, e o chão sai mais escuro do que deveria. Estamos procurando a causa.
+- Problema conhecido: na primeira partida depois do PREPARAR, a tela pode congelar de 1 a 3 segundos em dois momentos de carga (a entrada no Pod e a apresentação da pista). Não aconteceu durante a corrida.
+
 ## v0.1.1-exp10 (experimental)
 
 **EN**

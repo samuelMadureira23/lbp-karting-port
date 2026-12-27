@@ -32,6 +32,7 @@ _DONE_RE = re.compile(r"\[shc\] precompile done (\d+)/(\d+)")
 TABELA, USADOS = "lbpk_shaders.cfxt", "lbpk_usados.lst"
 MARCA = 2                                   # versão do marcador: os da 1 podem ser de um preparo 0/0 e não valem mais
 NADA_FEITO = -1                             # precompile(): o exe saiu com 0 sem preparar nada
+CHAVES_TEXTO = ("RSX_FP_FIXES", "RSX_SHADOW_RSX_ORDER")   # mudam o texto dos shaders do disco; a escala não entra: o exe monta as 4 (T-463)
 SO_VERTICES = 4                             # sem tabela, os shaders do disco ficaram prontos (vale como pronto); nome da T-440, antes dos de pixel
 HIDDEN_CMD = {"creationflags": 0x08000000} if os.name == "nt" else {}        # CREATE_NO_WINDOW
 PREPARO_CMD = {"creationflags": 0x08000000 | 0x40} if os.name == "nt" else {}  # e IDLE_PRIORITY_CLASS: só usa CPU que sobra
@@ -80,27 +81,43 @@ def do_dono(exe):
     return Path(exe).resolve().parent.name.lower().startswith("build-dono")
 
 
-def _marca(exe, identity, itens, hasher=sha256_file):
-    """O que o marcador guarda. A tabela entra: quando ela chegar (ou mudar), o preparo é refeito."""
+def chaves_texto(env):
+    """T-470: as chaves do jogo que mudam o texto dos shaders, como o exe as lê (máscara 0x.. ou decimal; ligada = começa por 1).
+    Só as que saem do padrão, para o marcador de antes desta mudança continuar valendo em quem não liga nenhuma."""
+    r = {}
+    m = re.match(r"\s*(0[xX][0-9a-fA-F]+|\d+)", str((env or {}).get(CHAVES_TEXTO[0]) or ""))
+    v = m.group(1) if m else "0"
+    n = int(v, 16) if v[:2].lower() == "0x" else int(v, 8 if re.fullmatch(r"0[0-7]+", v) else 10)
+    if n:
+        r[CHAVES_TEXTO[0]] = n
+    if str((env or {}).get(CHAVES_TEXTO[1]) or "").startswith("1"):
+        r[CHAVES_TEXTO[1]] = 1
+    return r
+
+
+def _marca(exe, identity, itens, hasher=sha256_file, env=None):
+    """O que o marcador guarda. A tabela entra: quando ela chegar (ou mudar), o preparo é refeito. As chaves também (T-470)."""
     tab = dado(exe, TABELA)
-    return dict(identity, marca=MARCA, itens=int(itens), tabela=hasher(tab) if tab else "")
+    m = dict(identity, marca=MARCA, itens=int(itens), tabela=hasher(tab) if tab else "")
+    ch = chaves_texto(env)
+    return dict(m, chaves=ch) if ch else m
 
 
-def cache_ready(exe, identity, hasher=sha256_file):
+def cache_ready(exe, identity, hasher=sha256_file, env=None):
     try:
         m = json.loads(marker(exe, hasher).read_text(encoding="utf-8"))
-        return m.get("itens", 0) > 0 and m == _marca(exe, identity, m["itens"], hasher)
+        return m.get("itens", 0) > 0 and m == _marca(exe, identity, m["itens"], hasher, env)
     except (OSError, ValueError, AttributeError, TypeError):
         return False
 
 
-def mark_ready(exe, identity, itens, hasher=sha256_file):
+def mark_ready(exe, identity, itens, hasher=sha256_file, env=None):
     if itens <= 0:
         raise ValueError("preparo sem nenhum item não é pronto")
     m = marker(exe, hasher)
     m.parent.mkdir(parents=True, exist_ok=True)
     tmp = m.with_name(m.name + ".tmp")
-    tmp.write_text(json.dumps(_marca(exe, identity, itens, hasher)), encoding="utf-8")
+    tmp.write_text(json.dumps(_marca(exe, identity, itens, hasher, env)), encoding="utf-8")
     os.replace(tmp, m)
 
 
@@ -117,11 +134,11 @@ def parse_shc(line):
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
-def needs_precompile(exe, game_dir, version="01.20", hasher=sha256_file):
-    """True se o exe sabe pré-compilar e o cache não confere com este exe + estes shaders."""
+def needs_precompile(exe, game_dir, version="01.20", hasher=sha256_file, env=None):
+    """True se o exe sabe pré-compilar e o cache não confere com este exe + estes shaders + as chaves de texto do `env` do JOGAR."""
     if not Path(exe).is_file() or do_dono(exe) or not supports_precompile(exe):
         return False
-    return not cache_ready(exe, shader_source_identity(game_dir, version), hasher)
+    return not cache_ready(exe, shader_source_identity(game_dir, version), hasher, env)
 
 
 def precompile(exe, elf, env, game_dir, version="01.20", progress=None, popen=subprocess.Popen, logs=None):
@@ -162,5 +179,5 @@ def precompile(exe, elf, env, game_dir, version="01.20", progress=None, popen=su
     if code == 0 and itens <= 0:
         return NADA_FEITO
     if code == 0 or (code == SO_VERTICES and not tab and itens > 0):
-        mark_ready(exe, ident, itens)
+        mark_ready(exe, ident, itens, env=env)
     return code

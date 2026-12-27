@@ -23,6 +23,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "tools"))
 
+import disco  # noqa: E402
+from disco import DISC  # noqa: E402  (T-484: a edição americana de disco, BCUS98254)
 from i18n import Msg  # noqa: E402
 
 TITLE = "NPUA80848"
@@ -56,6 +58,10 @@ def parse_sfo(path):
         d = Path(path).read_bytes()
     except OSError:
         return {}
+    return parse_sfo_bytes(d)
+
+
+def parse_sfo_bytes(d):
     if d[:4] != b"\0PSF" or len(d) < 20:
         return {}
     _m, _v, kt, dt, n = struct.unpack_from("<4sIIII", d, 0)
@@ -107,14 +113,24 @@ def find_rpcs3(roots=None):
     return out
 
 
+DISC_MARK = "LBPK_DISCO.json"         # só existe na pasta que o install_from_disc terminou: a do RPCS3 traz só as atualizações
+
+
+def folder_title(folder):
+    """O código da edição de uma pasta do jogo: o do disco só quando install_from_disc a montou (T-484)."""
+    g = Path(folder)
+    return DISC if (g / DISC_MARK).is_file() and parse_sfo(g / "PARAM.SFO").get("TITLE_ID") == DISC else TITLE
+
+
 def game_info(game_dir):
     """(ok, versão, linhas) de uma pasta com a forma de dev_hdd0/game/NPUA80848."""
     g = Path(game_dir)
     sfo = parse_sfo(g / "PARAM.SFO")
-    if sfo.get("TITLE_ID") != TITLE:
+    title = folder_title(g)
+    if sfo.get("TITLE_ID") != title:
         return False, None, [Msg("ERRO: {pasta} não é o LBP Karting digital americano ({certo})", pasta=g, certo=TITLE)]
     ver = sfo.get("APP_VER", "?")
-    lines = [f"Jogo {TITLE} versão {ver} em {g}"]
+    lines = [f"Jogo {title} versão {ver} em {g}"]
     if not (g / "USRDIR" / "EBOOT.BIN").is_file():
         return False, ver, lines + ["ERRO: falta USRDIR/EBOOT.BIN"]
     if not (g / "USRDIR" / "DATA").is_dir():
@@ -122,12 +138,12 @@ def game_info(game_dir):
     return True, ver, lines
 
 
-def check_update(folder):
+def check_update(folder, title=TITLE):
     """Usado pelo sony_update: a pasta montada tem de ser a 01.20 com EBOOT (os dados vêm do jogo base)."""
     g = Path(folder)
     sfo = parse_sfo(g / "PARAM.SFO")
-    if sfo.get("TITLE_ID") != TITLE:
-        return False, [f"ERRO: PARAM.SFO não é do {TITLE}"]
+    if sfo.get("TITLE_ID") != title:
+        return False, [f"ERRO: PARAM.SFO não é do {title}"]
     if sfo.get("APP_VER") != TARGET:
         return False, [f"ERRO: versão {sfo.get('APP_VER')} em vez de {TARGET}"]
     if not (g / "USRDIR" / "EBOOT.BIN").is_file():
@@ -220,11 +236,12 @@ def why_folder(folder, as_pkgs=False):
         return Msg('O jogo está uma pasta para dentro: em "Pasta do jogo…", escolha {onde}.', onde=f"{where}\\PS3_GAME")
     codes = list(dict.fromkeys(c for c in [sfo_code(d), sfo_code(d / "PS3_GAME")] + pkgs if c and c != TITLE))
     if codes:
-        return Msg("Achei {achados} em {onde}. Essa edição não serve: o port só funciona com o código {certo}, a edição digital "
-                   "americana do LittleBigPlanet Karting.", achados=Msg.junta([edition_name(c) for c in codes], ", "), onde=where, certo=TITLE)
+        return Msg("Achei {achados} em {onde}. Essa edição não serve: o port só funciona com as edições americanas do "
+                   "LittleBigPlanet Karting, a digital ({certo}) e a de disco ({disco}).",
+                   achados=Msg.junta([edition_name(c) for c in codes], ", "), onde=where, certo=TITLE, disco=DISC)
     return Msg('Não há jogo em {onde}. Em "Pasta do jogo…", escolha a pasta {certo}: ela tem PARAM.SFO e USRDIR dentro e, no '
-               'RPCS3, fica em dev_hdd0\\game. Se o seu jogo está em .pkg, escolha a pasta dele em "Pasta dos .pkg…".',
-               onde=where, certo=TITLE)
+               'RPCS3, fica em dev_hdd0\\game. Se o seu jogo é de disco, escolha a pasta que tem a ISO ou a PS3_GAME. Se está '
+               'em .pkg, escolha a pasta dele em "Pasta dos .pkg…".', onde=where, certo=TITLE)
 
 
 def why_rap(path):
@@ -289,6 +306,111 @@ def list_pkg(path):
             "data": any(n.startswith("USRDIR/DATA/") for n in names)}
 
 
+# ------------------------------------------------------------------ edição de disco (T-484)
+def find_disc(path):
+    """(origem, None) se o que a pessoa escolheu é o disco americano; (None, Msg) se é um disco que não dá para usar; senão (None, None)."""
+    why = None
+    for p in disco.candidates(path):
+        try:
+            if p.is_dir():
+                if sfo_code(p / "PS3_GAME") != DISC:
+                    continue                                       # outra edição: quem explica é o why_folder
+                with disco.Disco(p):
+                    return p, None
+            with disco.Disco(p) as d:
+                code = str(parse_sfo_bytes(d.sfo()).get("TITLE_ID", ""))
+            if code == DISC:
+                return p, None
+            why = why or Msg("Achei {achados} em {onde}. Essa edição não serve: o port só funciona com as edições americanas do "
+                             "LittleBigPlanet Karting, a digital ({certo}) e a de disco ({disco}).",
+                             achados=edition_name(code) if CODE_RE.fullmatch(code) else code, onde=p.name, certo=TITLE, disco=DISC)
+        except disco.DiscError as e:
+            why = why or e.args[0]
+        except (OSError, ValueError, struct.error):
+            why = why or Msg("{nome}: a ISO está incompleta ou estragada", nome=p.name)
+    return None, why
+
+
+def disc_dest():
+    return USER_DIR / "jogo" / DISC
+
+
+def disc_updates(dirs, target=None):
+    """[(versão, .pkg)] das atualizações do DISCO até a 1.20 (a 1.21, que só o disco tem, é outra compilação)."""
+    out = {}
+    for d in dirs:
+        for v, p in classify_pkgs(d)["updates"] if Path(d).is_dir() else []:
+            if vkey(v) <= vkey(target or TARGET) and pkg_code(p) == DISC:
+                out.setdefault(v, p)
+    return sorted(out.items(), key=lambda x: vkey(x[0]))
+
+
+def install_from_disc(src, dest=None, progress=None, log=print):
+    """Monta em dest a pasta do jogo instalado: os arquivos soltos do disco e os 5.845 do BIGINSTALL.BIN (~7,5 GB)."""
+    import sony_update
+    final = Path(dest or disc_dest())
+    stage = final.with_name(final.name + ".novo")
+    shutil.rmtree(stage, ignore_errors=True)
+    stage.mkdir(parents=True)
+    with disco.Disco(src) as d:
+        need = d.bytes() / 2 ** 30 + 3                             # + as atualizações e folga
+        free = sony_update.free_gb(stage)
+        if free < need:
+            raise LaunchError(Msg("espaço livre insuficiente: precisa de {n} GB, tem {tem} GB", n=f"{need:.0f}", tem=f"{free:.0f}"))
+        n = d.install(stage, lambda a, b: progress and progress(a, b))
+    (stage / DISC_MARK).write_text(json.dumps({"arquivos": n}), encoding="utf-8")
+    ok, _v, lines = game_info(stage)
+    if not ok:
+        raise LaunchError(lines[-1])
+    if final.exists():
+        shutil.rmtree(final)
+    sony_update._replace_retry(stage, final)
+    log(Msg("Disco montado: {n} arquivos.", n=n))
+    return final
+
+
+def _update_disc(gdir, ver, ups, log, sony, ref, progress):
+    """Leva a pasta montada do disco até a 1.20, com as atualizações da pessoa ou, se ela aceitar, com as da Sony."""
+    import sony_update
+    rd = ref["disco"]
+    want = {p["version"]: p for p in rd["update_pkgs"] if vkey(p["version"]) > vkey(ver)}
+    have = {v: p for v, p in ups if v in want}
+    if set(have) == set(want):
+        chain = [have[v] for v in sorted(want, key=vkey)]
+        log(f"Aplicando {len(chain)} atualização(ões) da sua pasta...")
+        for v, p in have.items():
+            if p.stat().st_size != want[v]["size"] or want[v]["sha1"] not in sony_update._sha1_variants(p)[:2]:
+                raise LaunchError(Msg("{nome} está incompleto ou estragado", nome=p.name))
+        for i, p in enumerate(chain):                              # o PARAM.SFO por último: se parar no meio, a versão não mente
+            pk, sfo = sony_update.PkgFile(p), lambda n: n.replace("\\", "/").upper() == "PARAM.SFO"
+            pk.extract(gdir, only=lambda n: not sfo(n), progress=lambda a, b, i=i: progress and progress((i + a / b) / len(chain)))
+            pk.extract(gdir, only=sfo)
+    elif sony is not None:
+        sref = dict(rd, version=TARGET)
+        chain, total, _verified = sony_update.plan(log=log, ref=sref, title=DISC)
+        if not sony(chain, total):
+            raise LaunchError(f"o jogo está na {ver}; o port precisa da {TARGET}")
+        got = sony_update.install(chain, root=USER_DIR / "sony_update", log=log, ref=sref, title=DISC)
+        files = sorted((p for p in got.rglob("*") if p.is_file()), key=lambda p: p.name.upper() == "PARAM.SFO")
+        for p in files:
+            t = Path(gdir) / p.relative_to(got)
+            t.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(p, t)
+        shutil.rmtree(got, ignore_errors=True)
+    else:
+        raise LaunchError(f"o jogo está na {ver}; o port precisa da {TARGET}")
+    ok, lines = check_update(gdir, DISC)
+    if not ok:
+        raise LaunchError(lines[-1])
+    log(lines[0])
+
+
+def known_elf(sha, ref=None):
+    """O ELF 1.20 de uma das duas edições americanas? O código das duas é o mesmo (T-484)."""
+    ref = ref or reference()
+    return bool(sha) and sha in (ref["elf_sha256"], ref.get("disco", {}).get("elf_sha256"))
+
+
 def install_from_pkgs(base, updates, dest, progress=None, log=print):
     """Extrai o jogo base e as atualizações em ordem (a mais nova sobrescreve) em dest/NPUA80848. Grande (~7,5 GB)."""
     import shutil
@@ -316,7 +438,7 @@ def install_from_pkgs(base, updates, dest, progress=None, log=print):
 
 # ------------------------------------------------------------------ decriptar
 def decrypt_eboot(eboot, rap_path, dest, ref=None, progress=None):
-    """EBOOT.BIN + .rap -> ELF 1.20 conferido pelo SHA-256. Devolve o SHA."""
+    """EBOOT.BIN + .rap -> ELF 1.20 conferido pelo SHA-256. Devolve o SHA. O do disco não usa .rap."""
     import rap
     import selfdec
     ref = ref or reference()
@@ -326,7 +448,10 @@ def decrypt_eboot(eboot, rap_path, dest, ref=None, progress=None):
     if npd is None:
         raise LaunchError("o EBOOT.BIN não é NPDRM (não é a versão digital)")
     lic, cid = npd
-    if cid.upper() != CONTENT_ID:
+    want = ref["elf_sha256"]
+    if cid.upper() == ref.get("disco", {}).get("content_id") and lic == selfdec.LICENSE_FREE:
+        want = ref["disco"]["elf_sha256"]
+    elif cid.upper() != CONTENT_ID:
         raise LaunchError(f"o EBOOT é de outro conteúdo ({cid})")
     klic = None
     if lic != selfdec.LICENSE_FREE:
@@ -339,7 +464,7 @@ def decrypt_eboot(eboot, rap_path, dest, ref=None, progress=None):
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(".tmp")
     sha = selfdec.decrypt_file(eboot, tmp, progress=progress, klicensee=klic)
-    if sha != ref["elf_sha256"]:
+    if sha != want:
         tmp.unlink(missing_ok=True)
         raise LaunchError(f"o ELF decriptado não é o da 1.20 (SHA {sha[:12]}…): EBOOT ou .rap errados")
     os.replace(tmp, dest)
@@ -382,6 +507,22 @@ def discover(game_dir=None, rap_path=None, pkg_dir=None, roots=None):
             pk = c
             break
     raps = [Path(rap_path)] if rap_path else find_rap(rp, pkg_dirs)
+    disc, why = None, {}
+    if game_dir and sfo_code(game_dir) != TITLE:                   # T-484: a edição de disco
+        disc, bad = find_disc(game_dir)
+        if bad:
+            why = {"game": bad}
+    if not games and not pk["base"] and not game_dir and game_info(disc_dest())[0]:
+        games = [disc_dest()]                                      # montada numa vez anterior: não precisa mais do disco
+    if disc or (games and sfo_code(games[0]) == DISC and game_info(games[0])[0]):
+        folders = [Path(pkg_dir)] if pkg_dir else ([disc if disc.is_dir() else disc.parent] if disc else []) + pkg_dirs
+        ups = disc_updates(folders)
+        if disc:
+            games = [disc_dest()] if game_info(disc_dest())[0] else []
+        return {"rpcs3": rp, "games": games, "pkgs": {"base": [], "updates": ups}, "raps": [], "disc": disc or games[0], "why": {}}
+    if why:
+        return {"rpcs3": rp, "games": games, "pkgs": pk, "raps": raps,
+                "why": dict({k: v for k, v in why_not(game_dir, pkg_dir, pk, raps, rp, pkg_dirs).items() if k == "pkgs"}, **why)}
     return {"rpcs3": rp, "games": games, "pkgs": pk, "raps": raps,
             "why": why_not(game_dir, pkg_dir, pk, raps, rp, pkg_dirs)}
 
@@ -411,6 +552,11 @@ def prepare(found, log=print, progress=None, sony=None, ref=None, step=None, sha
             if ok:
                 game = (g, ver)
                 break
+        disc = found.get("disc")
+        if game is None and disc:
+            log("Montando o jogo a partir do disco (pode levar alguns minutos)...")
+            g = install_from_disc(disc, None, progress, log)
+            game = (g, game_info(g)[1])
         if game is None and found["pkgs"]["base"] and "pkgs" not in why:
             log("Jogo não instalado: extraindo do .pkg (pode levar alguns minutos)...")
             g = install_from_pkgs(found["pkgs"]["base"][0], found["pkgs"]["updates"], USER_DIR / "jogo", progress, log)
@@ -425,7 +571,11 @@ def prepare(found, log=print, progress=None, sony=None, ref=None, step=None, sha
         step("jogo", "ok")
         at("atualizacao")
         eboot = gdir / "USRDIR" / "EBOOT.BIN"
-        if vkey(ver) < vkey(TARGET):
+        if disc:
+            if ver != TARGET:
+                _update_disc(gdir, ver, found["pkgs"]["updates"], log, sony, ref, progress)
+            step("atualizacao", "ok" if ver != TARGET else "skip")
+        elif vkey(ver) < vkey(TARGET):
             ups = [p for v, p in found["pkgs"]["updates"] if vkey(v) > vkey(ver)]
             if ups:
                 log(f"Aplicando {len(ups)} atualização(ões) da sua pasta...")
@@ -444,22 +594,24 @@ def prepare(found, log=print, progress=None, sony=None, ref=None, step=None, sha
         at("licenca")
         if "lic" in why:
             raise LaunchError(why["lic"])
-        if not found["raps"]:
+        if not found["raps"] and not disc:
             raise LaunchError("não achei a licença .rap do jogo (exdata do RPCS3): escolha o arquivo")
-        step("licenca", "ok")
+        step("licenca", "skip" if disc else "ok")                  # o EBOOT do disco não tem licença por pessoa
+        rap_path = None if disc else found["raps"][0]
+        want = ref["disco"]["elf_sha256"] if disc else ref["elf_sha256"]
         at("elf")
         dest = elf_dest()
-        if dest.is_file() and sha256_file(dest) == ref["elf_sha256"]:
+        if dest.is_file() and sha256_file(dest) == want:
             log("ELF 1.20 já pronto e conferido.")
-            sha = ref["elf_sha256"]
+            sha = want
         else:
-            log("Decriptando o EBOOT com a sua licença...")
-            sha = decrypt_eboot(eboot, found["raps"][0], dest, ref, progress)
+            log("Decriptando o EBOOT do disco..." if disc else "Decriptando o EBOOT com a sua licença...")
+            sha = decrypt_eboot(eboot, rap_path, dest, ref, progress)
             log(f"ELF 1.20 conferido (SHA-256 {sha[:8]}…).")
         step("elf", "ok")
         # Guarde apenas a localização da licença local. play_env a lê no JOGAR.
         st = dict(load_state(), game_dir=str(gdir), elf=str(dest), elf_sha256=sha,
-                  version=TARGET, rap=str(found["raps"][0]))
+                  version=TARGET, rap=str(rap_path or ""))
         save_state(st)
         _montar_steps(st, gdir, log, progress, step, at, confirm)
         at("shaders")
@@ -544,7 +696,7 @@ def _precompila(st, log, progress, step):
     if not shader_cache.supports_precompile(exe):
         log("Shaders: este executável não pré-compila; o jogo compila jogando.")
         return step("shaders", "skip")
-    if not shader_cache.needs_precompile(exe, st["game_dir"], TARGET):
+    if not shader_cache.needs_precompile(exe, st["game_dir"], TARGET, env=shader_env(st)):
         log("Shaders: biblioteca já pronta para este executável e estes arquivos do jogo.")
         return step("shaders", "ok")
     if not st.get("elf") or not Path(st["elf"]).is_file():
@@ -696,7 +848,7 @@ def ready_dirs(env, game_dir):
     shutil.rmtree(hdd1, ignore_errors=True)
     hdd1.mkdir(parents=True, exist_ok=True)
     Path(env["PS3_EDAT_CACHE_DIR"]).mkdir(parents=True, exist_ok=True)
-    link = Path(env["PS3_HDD0_ROOT"]) / "game" / TITLE
+    link = Path(env["PS3_HDD0_ROOT"]) / "game" / ((game_dir and sfo_code(game_dir)) or TITLE)
     if game_dir and not link.exists():
         link.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(f'cmd /d /c mklink /J "{link}" "{game_dir}"', capture_output=True, creationflags=0x08000000)

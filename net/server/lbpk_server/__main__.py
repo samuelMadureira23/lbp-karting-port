@@ -93,6 +93,7 @@ def main(argv=None) -> int:
     s4 = bombd.make_server(ctx, a.escutar, a.porta_mm, bombd.MatchmakingHandler)
     s1 = playerconnect.make_server(a.escutar, a.porta_pc, sessoes, bombd_host=anunciar, bombd_porta=a.porta_dir)
     s1.eula_aceita = a.eula_aceita
+    s1.anuncia_para = ctx.anuncia_para
     s5 = gameserver.make_server(a.escutar, a.porta_gs)
     s5.ao_host = simserver.SimServer()   # T-267: o servidor e o anfitriao da sala (destino 0xFE/0xFFFE)
     s5.ao_host.inicia(s5)

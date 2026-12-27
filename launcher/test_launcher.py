@@ -82,7 +82,7 @@ class Sintetico(unittest.TestCase):
         for n in ast.walk(src):
             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "t" and n.args and isinstance(n.args[0], ast.Constant):
                 texts.add(n.args[0].value)
-        for f in ("core.py", "launcher.py"):                            # T-482: moldes de Msg
+        for f in ("core.py", "launcher.py", "disco.py"):                            # T-482: moldes de Msg
             for n in ast.walk(ast.parse((HERE / f).read_text(encoding="utf-8"))):
                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "Msg" and n.args and isinstance(n.args[0], ast.Constant):
                     texts.add(n.args[0].value)
@@ -108,10 +108,11 @@ class Sintetico(unittest.TestCase):
             f.truncate(size)
 
     def _disco(self):
-        """A pasta do jogador da issue 1: disco com PS3_GAME, .pkg de outra edição e uma "LIC.rap" de 64 KB."""
+        """Uma pasta como a do jogador da issue 1: disco com PS3_GAME, .pkg de outra edição e uma "LIC.rap" de 64 KB.
+        O disco aqui é o europeu: o americano (BCES01422) serve desde a T-484 (test_disco.py)."""
         g = self.tmp / "LBPK"
         (g / "PS3_GAME" / "USRDIR").mkdir(parents=True)
-        (g / "PS3_GAME" / "PARAM.SFO").write_bytes(sony_update.make_sfo("BCUS98254", "01.00"))
+        (g / "PS3_GAME" / "PARAM.SFO").write_bytes(sony_update.make_sfo("BCES01422", "01.00"))
         self._pkg(g / "jogo.pkg", "NPUA98254", (1 << 30) + 1)
         (g / "LIC.rap").write_bytes(b"\0" * 65536)
         return g
@@ -154,13 +155,13 @@ class Sintetico(unittest.TestCase):
         found = core.discover(game_dir=g, pkg_dir=g, roots=[])
         for k in ("game", "pkgs"):
             pt, en = self._nos_dois(found["why"][k])
-            for s in ("BCUS98254", "NPUA98254", core.TITLE):
+            for s in ("BCES01422", "NPUA98254", core.TITLE, core.DISC):
                 self.assertIn(s, pt)
                 self.assertIn(s, en)
-            self.assertIn("BCUS98254 (disco, Estados Unidos), NPUA98254 (digital, Estados Unidos)", pt)
-            self.assertIn("BCUS98254 (disc, United States), NPUA98254 (digital, United States)", en)
-            self.assertIn("edição digital americana", pt)
-            self.assertIn("American digital edition", en)
+            self.assertIn("BCES01422 (disco, Europa), NPUA98254 (digital, Estados Unidos)", pt)
+            self.assertIn("BCES01422 (disc, Europe), NPUA98254 (digital, United States)", en)
+            self.assertIn("edições americanas", pt)
+            self.assertIn("American editions", en)
             self.assertNotIn(str(self.tmp), pt)                   # só o nome da pasta: a tela vai em print para outras pessoas
         log, erro = self._prepara(found)
         self.assertIn(found["why"]["game"], log)
@@ -396,6 +397,22 @@ class Sintetico(unittest.TestCase):
         lista.write_text("minha\n", encoding="utf-8")                    # a lista do jogador não é trocada
         sc.precompile(exe, elf, {}, game, popen=popen)
         self.assertEqual(lista.read_text(encoding="utf-8"), "minha\n")
+
+    def test_shaders_chave_que_muda_o_texto_refaz(self):
+        """T-470: ligar RSX_FP_FIXES ou RSX_SHADOW_RSX_ORDER com o mesmo exe refaz o preparo; as outras chaves e o marcador antigo não."""
+        import shader_cache as sc
+        game, elf, exe, vistos, popen = self._pc_shaders("[shc] precompile done 9/9 (5 s)\n")
+        self.assertEqual(sc.precompile(exe, elf, {}, game, popen=popen), 0)
+        self.assertNotIn("chaves", json.loads(sc.marker(exe).read_text(encoding="utf-8")))      # igual ao que o launcher antigo gravava
+        for env in (None, {}, {"RSX_FP_FIXES": "0"}, {"RSX_FP_FIXES": ""}, {"RSX_SHADOW_RSX_ORDER": "0"}, {"RSX_RES_SCALE": "2", "RSX_DESENHO": "2"}):
+            self.assertFalse(sc.needs_precompile(exe, game, env=env), env)
+        for env in ({"RSX_FP_FIXES": "128"}, {"RSX_SHADOW_RSX_ORDER": "1"}):
+            self.assertTrue(sc.needs_precompile(exe, game, env=env), env)
+        self.assertEqual(sc.precompile(exe, elf, {"RSX_FP_FIXES": "640"}, game, popen=popen), 0)
+        self.assertEqual(vistos[-1][1]["RSX_FP_FIXES"], "640")
+        self.assertFalse(sc.needs_precompile(exe, game, env={"RSX_FP_FIXES": "0x280"}))          # 640 em hexadecimal
+        for env in ({}, {"RSX_FP_FIXES": "128"}):                                                  # desligou uma: refaz
+            self.assertTrue(sc.needs_precompile(exe, game, env=env), env)
 
     def test_shaders_so_vertices_sem_tabela_vale_como_pronto(self):
         """T-440: sem tabela o exe prepara os programas de vértice do disco e sai com 4: é pronto, não erro nem 'pulado'."""
