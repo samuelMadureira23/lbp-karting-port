@@ -2,6 +2,24 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp12 (experimental)
+
+**EN**
+- The game uses less CPU: about 6% less in our test race (story, 1440p, one PC, three pairs of races). The part that works out which pieces of the scenery are hidden is now PC code. We have not proven a gain in fps yet.
+- The result of that step is the same as before: we compared both on two tracks, 368,640 times on each, with no difference.
+- Your PC builds the game again after this update. Your save and settings are kept.
+- If you use an Xbox-type controller and notice hitches when it vibrates, please tell us: that path has not run on a real controller yet.
+- Known issue: on Turtle Island, the water still shows grey patches with stepped edges, and the ground is darker than it should be. We are looking for the cause.
+- Known issue: on the very first game after PREPARE, the screen can freeze for 1 to 3 seconds in two loading moments (entering the Pod and the track intro). It did not happen during the race.
+
+**PT**
+- O jogo usa menos processador: cerca de 6% menos na nossa corrida de teste (história, 1440p, um PC, três pares de corridas). Trocamos por código de PC a parte que descobre quais peças do cenário estão escondidas. O ganho em fps ainda não foi provado.
+- O resultado do cálculo é o mesmo de antes: comparamos os dois em duas pistas, 368.640 vezes em cada, sem nenhuma diferença.
+- O seu PC monta o jogo de novo depois desta atualização. O save e os ajustes ficam.
+- Se você usa controle do tipo Xbox e sentir engasgos com a vibração, avise: esse caminho ainda não rodou num controle de verdade.
+- Problema conhecido: na Turtle Island, a água ainda mostra manchas cinza com degraus, e o chão sai mais escuro do que deveria. Estamos procurando a causa.
+- Problema conhecido: na primeira partida depois do PREPARAR, a tela pode congelar de 1 a 3 segundos em dois momentos de carga (a entrada no Pod e a apresentação da pista). Não aconteceu durante a corrida.
+
 ## v0.1.1-exp11 (experimental)
 
 **EN**
