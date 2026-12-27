@@ -1108,6 +1108,9 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
             v = ttk.Label(grid, text="…")
             v.grid(row=i, column=1, sticky="w", pady=1)
             self.rows[k] = v
+        self.prep_why = ttk.Label(grid, text="", foreground="#ff7a6e", wraplength=S(640), justify="left")     # T-482: por que não serve
+        self.prep_why.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self.prep_why.grid_remove()
         steps = tk.Frame(f, bg=self.BG2)
         steps.pack(fill="x", padx=8, pady=10)
         self.step_labels = {}
@@ -1159,15 +1162,22 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
     def _prep_show(self, found):
         self.found = found
         none = t("não encontrado")
+        why = found.get("why") or {}
+        bad = f"  ({t('não serve')})"
         if found["games"]:
             _ok, ver, _l = core.game_info(found["games"][0])
-            self.rows["game"].config(text=f"{short(found['games'][0])}  (v{ver})")
+            self.rows["game"].config(text=short(found["games"][0]) + (f"  (v{ver})" if ver else bad))
         else:
             self.rows["game"].config(text=none)
-        self.rows["lic"].config(text=short(found["raps"][0]) if found["raps"] else none)
+        self.rows["lic"].config(text=short(found["raps"][0]) + (bad if "lic" in why else "") if found["raps"] else none)
         pk = found["pkgs"]
         self.rows["pkgs"].config(text=t("jogo {b} + {u} atualizações").format(b=len(pk["base"]), u=len(pk["updates"]))
-                                 if (pk["base"] or pk["updates"]) else none)
+                                 + (bad if "pkgs" in why else "") if (pk["base"] or pk["updates"]) else none)
+        if why:                                        # cada motivo uma vez, na ordem das linhas
+            self.prep_why.configure(text="\n".join(dict.fromkeys(t(why[k]) for k in ("game", "lic", "pkgs") if k in why)))
+            self.prep_why.grid()
+        else:
+            self.prep_why.grid_remove()
         ready = self.prep_ready()
         if ready and not self.busy:
             for k in ("jogo", "atualizacao", "licenca", "elf"):
@@ -1231,7 +1241,8 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
                 self.ui(self.st.update, prepared)
                 self.say("Pronto para jogar.")
             except (core.LaunchError, OSError, ValueError) as e:
-                self.say(f"{t('Erro')}: {t(str(e))}")
+                msg = e.args[0] if isinstance(e, core.LaunchError) and e.args else str(e)       # str(e) perderia o molde do Msg
+                self.say(f"{t('Erro')}: {t(msg)}")
             except Exception as e:                       # erro real na tela, nunca fechar calado
                 self.say(f"{t('Erro')}: {type(e).__name__}: {e}")
             self.busy = False

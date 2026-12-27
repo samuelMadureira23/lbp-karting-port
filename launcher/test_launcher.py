@@ -82,6 +82,10 @@ class Sintetico(unittest.TestCase):
         for n in ast.walk(src):
             if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "t" and n.args and isinstance(n.args[0], ast.Constant):
                 texts.add(n.args[0].value)
+        for f in ("core.py", "launcher.py"):                            # T-482: moldes de Msg
+            for n in ast.walk(ast.parse((HERE / f).read_text(encoding="utf-8"))):
+                if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "Msg" and n.args and isinstance(n.args[0], ast.Constant):
+                    texts.add(n.args[0].value)
         import launcher
         texts |= set(launcher.STEP_LABELS.values()) | {launcher.APP_TITLE}
         texts |= {"Início", "Online", "Avançado", "Jogo", "Licença", "Pacotes"}
@@ -93,6 +97,154 @@ class Sintetico(unittest.TestCase):
                 texts.add(n.args[0].value)
         faltam = sorted(s for s in texts if i18n.needs_translation(s) and s not in i18n.EN)
         self.assertEqual(faltam, [])
+
+    # ------------------------------------------------------------ T-482: por que o jogo escolhido não serve
+    def _pkg(self, path, code, size=0x200):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        h = bytearray(0xC0)
+        h[:4], h[0x30:0x54] = b"\x7fPKG", f"UP9000-{code}_00-UFGLBPKARTING001".encode()
+        with open(path, "wb") as f:
+            f.write(h)
+            f.truncate(size)
+
+    def _disco(self):
+        """A pasta do jogador da issue 1: disco com PS3_GAME, .pkg de outra edição e uma "LIC.rap" de 64 KB."""
+        g = self.tmp / "LBPK"
+        (g / "PS3_GAME" / "USRDIR").mkdir(parents=True)
+        (g / "PS3_GAME" / "PARAM.SFO").write_bytes(sony_update.make_sfo("BCUS98254", "01.00"))
+        self._pkg(g / "jogo.pkg", "NPUA98254", (1 << 30) + 1)
+        (g / "LIC.rap").write_bytes(b"\0" * 65536)
+        return g
+
+    def _certo(self):
+        g = self.tmp / core.TITLE
+        (g / "USRDIR" / "DATA").mkdir(parents=True)
+        (g / "USRDIR" / "EBOOT.BIN").write_bytes(b"x")
+        (g / "PARAM.SFO").write_bytes(sony_update.make_sfo(core.TITLE, core.TARGET))
+        rap = self.tmp / core.RAP_NAME
+        rap.write_bytes(b"\0" * 16)
+        return g, rap
+
+    def _nos_dois(self, msg):
+        import i18n
+        antes = i18n.lang()
+        try:
+            i18n.set_lang("en")
+            en = i18n.t(msg)
+            i18n.set_lang("pt")
+            return i18n.t(msg), en
+        finally:
+            i18n.set_lang(antes)
+
+    def _prepara(self, found):
+        """(linhas do registro, erro) sem gravar nada: o EBOOT, a montagem e os shaders são de mentira."""
+        from unittest.mock import patch
+        log, erro = [], None
+        with patch.object(core, "USER_DIR", self.tmp / "user"), patch.object(core, "decrypt_eboot", return_value="ok"), \
+                patch.object(core, "_montar_steps"), patch.object(core, "_shaders_step"), \
+                patch.object(core, "install_from_pkgs", side_effect=AssertionError("não pode extrair")):
+            try:
+                core.prepare(found, log=log.append)
+            except core.LaunchError as e:
+                erro = e.args[0]
+        return log, erro
+
+    def test_t482_edicao_errada(self):
+        g = self._disco()
+        found = core.discover(game_dir=g, pkg_dir=g, roots=[])
+        for k in ("game", "pkgs"):
+            pt, en = self._nos_dois(found["why"][k])
+            for s in ("BCUS98254", "NPUA98254", core.TITLE):
+                self.assertIn(s, pt)
+                self.assertIn(s, en)
+            self.assertIn("BCUS98254 (disco, Estados Unidos), NPUA98254 (digital, Estados Unidos)", pt)
+            self.assertIn("BCUS98254 (disc, United States), NPUA98254 (digital, United States)", en)
+            self.assertIn("edição digital americana", pt)
+            self.assertIn("American digital edition", en)
+            self.assertNotIn(str(self.tmp), pt)                   # só o nome da pasta: a tela vai em print para outras pessoas
+        log, erro = self._prepara(found)
+        self.assertIn(found["why"]["game"], log)
+        self.assertIn(found["why"]["lic"], log)
+        self.assertIn("não achei o jogo", erro)
+
+    def test_t482_so_pkg_de_outra_edicao(self):
+        d = self.tmp / "pkgs"
+        self._pkg(d / "pequeno.pkg", "BCES01422")
+        found = core.discover(pkg_dir=d, roots=[])
+        self.assertIn("BCES01422 (disco, Europa)", found["why"]["pkgs"])
+        self.assertEqual(set(found["why"]), {"pkgs"})
+
+    def test_t482_rap_de_64_kb(self):
+        g, _rap = self._certo()
+        ruim = self.tmp / "LIC.rap"
+        ruim.write_bytes(b"\0" * 65536)
+        found = core.discover(game_dir=g, rap_path=ruim, roots=[])
+        self.assertEqual(set(found["why"]), {"lic"})
+        pt, en = self._nos_dois(found["why"]["lic"])
+        for s in ("LIC.rap", "65536", "16 bytes", core.RAP_NAME):
+            self.assertIn(s, pt)
+            self.assertIn(s, en)
+        self.assertIn("não é uma licença .rap", pt)
+        self.assertIn("is not a .rap license", en)
+        _log, erro = self._prepara(found)
+        self.assertEqual(erro, found["why"]["lic"])
+        self.assertIn("is not a .rap license", self._nos_dois(erro)[1])     # o erro não perde a tradução
+
+    def test_t482_pasta_sem_jogo(self):
+        d = self.tmp / "vazia"
+        d.mkdir()
+        found = core.discover(game_dir=d, roots=[])
+        pt, en = self._nos_dois(found["why"]["game"])
+        self.assertIn("Não há jogo em vazia", pt)
+        self.assertIn("There is no game in vazia", en)
+        for s in (core.TITLE, "PARAM.SFO", "USRDIR", "dev_hdd0\\game", ".pkg"):
+            self.assertIn(s, pt)
+            self.assertIn(s, en)
+        log, erro = self._prepara(found)
+        self.assertIn(found["why"]["game"], log)
+        self.assertTrue(erro)
+
+    def test_t482_escolheu_no_botao_errado(self):
+        d = self.tmp / "meus_pkg"
+        self._pkg(d / "jogo.pkg", core.TITLE)
+        self.assertIn('escolha essa pasta em "Pasta dos .pkg…"', core.why_folder(d))
+        g, _rap = self._certo()
+        self.assertIn('escolha essa pasta em "Pasta do jogo…"', core.discover(pkg_dir=g, roots=[])["why"]["pkgs"])
+
+    def test_t482_caminho_certo_nao_muda(self):
+        g, rap = self._certo()
+        found = core.discover(game_dir=g, rap_path=rap, roots=[])
+        self.assertEqual(found["why"], {})
+        self.assertEqual((found["games"], found["raps"]), ([g], [rap]))
+        log, erro = self._prepara(found)
+        self.assertIsNone(erro)
+        antes = dict(found)
+        antes.pop("why")                                          # sem a chave nova = como era antes
+        self.assertEqual(self._prepara(antes)[0], log)
+        p = self.tmp / "certos"
+        self._pkg(p / "jogo.pkg", core.TITLE, (1 << 30) + 1)
+        self._pkg(p / "updates" / f"UP9000-{core.TITLE}_00-UFGLBPKARTING001-A0120-V0100-PE.pkg", core.TITLE)
+        found = core.discover(pkg_dir=p, roots=[])
+        self.assertEqual((found["why"], len(found["pkgs"]["base"]), len(found["pkgs"]["updates"])), ({}, 1, 1))
+
+    def test_t482_tela(self):
+        """A aba Preparar mostra cada motivo uma vez, nunca "vNone", e some com o aviso no caminho certo."""
+        from types import SimpleNamespace
+        from unittest import mock
+        import launcher
+        g = self._disco()
+        bom, rap = self._certo()
+        me = SimpleNamespace(rows={k: mock.Mock() for k in ("game", "lic", "pkgs")}, prep_why=mock.Mock(), prep_head=mock.Mock(),
+                             prep_btn=mock.Mock(), busy=False, step_state={}, prep_ready=lambda: False, paint=mock.Mock())
+        launcher.Launcher._prep_show(me, core.discover(game_dir=g, rap_path=g / "LIC.rap", pkg_dir=g, roots=[]))
+        linhas = {k: me.rows[k].config.call_args.kwargs["text"] for k in me.rows}
+        self.assertFalse([v for v in linhas.values() if "None" in v or launcher.t("não serve") not in v], linhas)
+        aviso = me.prep_why.configure.call_args.kwargs["text"].split("\n")
+        self.assertEqual(len(aviso), 2, aviso)
+        me.prep_why.grid.assert_called_once()
+        launcher.Launcher._prep_show(me, core.discover(game_dir=bom, rap_path=rap, roots=[]))
+        self.assertEqual(me.rows["game"].config.call_args.kwargs["text"], f"{launcher.short(bom)}  (v{core.TARGET})")
+        me.prep_why.grid_remove.assert_called_once()
 
     def test_jogar_com_o_preparo_rodando_pergunta(self):
         """T-446: apertar JOGAR no meio do PREPARAR pergunta antes; "não" não abre nada, "sim" segue, e sem preparo não pergunta."""

@@ -10,6 +10,33 @@ OTHER = {}            # T-347: outros idiomas (o motor do nucleo le OTHER); o Ka
 # T-347: motor do nucleo (LANGS, _lang, set_lang, lang, t, SAME, needs_translation)
 _nucleo.carregar_em(globals(), "i18n_motor")
 
+
+class Msg(str):
+    """T-482: mensagem com dados dentro. É a frase pronta em português (vale como str em qualquer lugar) e guarda o molde,
+    para t() dar a mesma frase em inglês. Um dado que também é Msg é traduzido junto. Msg.junta() põe várias em linhas."""
+    def __new__(cls, molde, **dados):
+        m = super().__new__(cls, molde.format(**dados))
+        m.molde, m.dados, m.partes = molde, dados, ()
+        return m
+
+    @classmethod
+    def junta(cls, partes, sep="\n"):
+        m = super().__new__(cls, sep.join(partes))
+        m.partes, m.sep = tuple(partes), sep
+        return m
+
+
+_t_motor = t  # noqa: F821  (vem do motor)
+
+
+def t(text):
+    if not isinstance(text, Msg):
+        return _t_motor(text)
+    if text.partes:
+        return text.sep.join(t(p) for p in text.partes)
+    return _t_motor(text.molde).format(**{k: t(v) if isinstance(v, Msg) else v for k, v in text.dados.items()})
+
+
 # T-347: dados do port, por cima dos do motor (que traz os idiomas e o SAME do All-Stars)
 LANGS = {"English": "en", "Português": "pt"}
 # Escritos IGUAIS nos dois idiomas (marca, valor técnico): não precisam de tradução.
@@ -92,6 +119,17 @@ EN = {
     "Nenhum direito de DLC novo.": "No new DLC entitlements.",
     "{n} comprada(s) sem .rap: escolha também o .rap.": "{n} purchased item(s) without a .rap: also choose the .rap.",
     "Biblioteca de shaders apagada; ela é refeita no próximo PREPARAR.": "Shader library deleted; it is rebuilt on the next PREPARE.",
+    "não serve": "not usable",
+    "disco": "disc", "digital": "digital", "Estados Unidos": "United States", "Europa": "Europe", "Japão": "Japan", "Ásia": "Asia", "Coreia": "Korea",
+    "{codigo} ({tipo}, {regiao})": "{codigo} ({tipo}, {regiao})",
+    "{codigo} ({tipo})": "{codigo} ({tipo})",
+    "ERRO: {pasta} não é o LBP Karting digital americano ({certo})": "ERROR: {pasta} is not the American digital LBP Karting ({certo})",
+    "Achei {achados} em {onde}. Essa edição não serve: o port só funciona com o código {certo}, a edição digital americana do LittleBigPlanet Karting.": "Found {achados} in {onde}. That edition does not work: the port only works with the code {certo}, the American digital edition of LittleBigPlanet Karting.",
+    "Não há jogo em {onde}. Em \"Pasta do jogo…\", escolha a pasta {certo}: ela tem PARAM.SFO e USRDIR dentro e, no RPCS3, fica em dev_hdd0\\game. Se o seu jogo está em .pkg, escolha a pasta dele em \"Pasta dos .pkg…\".": "There is no game in {onde}. With \"Game folder…\", choose the {certo} folder: it has PARAM.SFO and USRDIR inside and, in RPCS3, it is in dev_hdd0\\game. If your game is in .pkg files, choose their folder with \"Package folder…\".",
+    "Os .pkg do jogo estão em {onde}: escolha essa pasta em \"Pasta dos .pkg…\", não em \"Pasta do jogo…\".": "The game's .pkg files are in {onde}: choose that folder with \"Package folder…\", not with \"Game folder…\".",
+    "{onde} já é a pasta do jogo instalado: escolha essa pasta em \"Pasta do jogo…\", não em \"Pasta dos .pkg…\".": "{onde} is already the installed game's folder: choose it with \"Game folder…\", not with \"Package folder…\".",
+    "O jogo está uma pasta para dentro: em \"Pasta do jogo…\", escolha {onde}.": "The game is one folder deeper: with \"Game folder…\", choose {onde}.",
+    "{nome} tem {n} bytes e não é uma licença .rap: a licença tem exatamente 16 bytes e se chama {rap}. Mudar o nome de outro arquivo para .rap não funciona.": "{nome} has {n} bytes and is not a .rap license: the license has exactly 16 bytes and is named {rap}. Renaming another file to .rap does not work.",
     "não achei o jogo: instale no RPCS3 ou escolha a pasta com o .pkg": "could not find the game: install it in RPCS3 or choose the folder with the .pkg",
     "não achei a licença .rap do jogo (exdata do RPCS3): escolha o arquivo": "could not find the game's .rap license (RPCS3 exdata): choose the file",
     "Jogo não instalado: extraindo do .pkg (pode levar alguns minutos)...": "Game not installed: extracting from the .pkg (may take a few minutes)...",

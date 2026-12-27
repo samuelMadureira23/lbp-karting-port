@@ -2,6 +2,24 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp10 (experimental)
+
+**EN**
+- Water above 720p: reflections are back in the right place. Before, they were drawn stretched, in blocks. We checked with photos at 1440p on Turtle Island. At 720p, the default, nothing changes.
+- PREPARE now tells you when the game you chose is another edition (for example, the disc version), when the .rap file is not a real license, and which folder to pick.
+- Speed: we expect no change. In four races with a test build, the average was about 2% lower. Two races of the same version can differ by more than that, so we cannot say it is slower or faster.
+- Your PC builds the game again after this update. Your save and settings are kept.
+- Known issue: on Turtle Island, the water still shows grey patches with stepped edges, and the ground is darker than it should be. We are looking for the cause.
+- Known issue: on the very first game after PREPARE, the screen can freeze for 1 to 3 seconds in two loading moments (entering the Pod and the track intro). We saw it on a busy PC, with a graphics driver that had nothing stored. It did not happen during the race.
+
+**PT**
+- Água acima de 720p: o reflexo volta ao lugar certo. Antes ele saía esticado, em blocos. Conferimos com fotos em 1440p na Turtle Island. Em 720p, o padrão, nada muda.
+- O PREPARAR agora avisa quando o jogo escolhido é de outra edição (a de disco, por exemplo), quando o arquivo .rap não é uma licença de verdade, e qual pasta escolher.
+- Velocidade: não esperamos mudança. Em quatro corridas com uma versão de teste, a média saiu uns 2% menor. Duas corridas da mesma versão chegam a variar mais do que isso, então não dá para dizer que ficou mais lenta nem mais rápida.
+- O seu PC monta o jogo de novo depois desta atualização. O save e os ajustes ficam.
+- Problema conhecido: na Turtle Island, a água ainda mostra manchas cinza com degraus, e o chão sai mais escuro do que deveria. Estamos procurando a causa.
+- Problema conhecido: na primeira partida depois do PREPARAR, a tela pode congelar de 1 a 3 segundos em dois momentos de carga (a entrada no Pod e a apresentação da pista). Vimos isso num PC ocupado, com a placa de vídeo sem nada guardado. Não aconteceu durante a corrida.
+
 ## v0.1.1-exp9 (experimental)
 
 **EN**

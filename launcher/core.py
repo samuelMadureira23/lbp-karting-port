@@ -23,6 +23,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "tools"))
 
+from i18n import Msg  # noqa: E402
+
 TITLE = "NPUA80848"
 CONTENT_ID = "UP9000-NPUA80848_00-UFGLBPKARTING001"
 TARGET = "01.20"
@@ -110,7 +112,7 @@ def game_info(game_dir):
     g = Path(game_dir)
     sfo = parse_sfo(g / "PARAM.SFO")
     if sfo.get("TITLE_ID") != TITLE:
-        return False, None, [f"ERRO: {g} não é o LBP Karting digital americano ({TITLE})"]
+        return False, None, [Msg("ERRO: {pasta} não é o LBP Karting digital americano ({certo})", pasta=g, certo=TITLE)]
     ver = sfo.get("APP_VER", "?")
     lines = [f"Jogo {TITLE} versão {ver} em {g}"]
     if not (g / "USRDIR" / "EBOOT.BIN").is_file():
@@ -164,6 +166,98 @@ def find_rap(rpcs3_dirs=(), extra_dirs=()):
     for d in extra_dirs:
         out += sorted(Path(d).glob(RAP_NAME)) + sorted(Path(d).glob(RAP_NAME.lower()))
     return [p for p in out if p.is_file() and p.stat().st_size == 16]
+
+
+# ------------------------------------------------------------------ por que não serve (T-482: só lê e explica)
+CODE_RE = re.compile(r"[A-Z]{4}\d{5}")
+REGIONS = {"U": Msg("Estados Unidos"), "E": Msg("Europa"), "J": Msg("Japão"), "A": Msg("Ásia"), "H": Msg("Ásia"), "K": Msg("Coreia")}
+
+
+def edition_name(code):
+    """'BCUS98254' -> 'BCUS98254 (disco, Estados Unidos)'. B... = disco, NP.. = digital; a 3ª letra é a região."""
+    kind = Msg("disco") if code[0] == "B" else Msg("digital")
+    region = REGIONS.get(code[2])
+    return Msg("{codigo} ({tipo}, {regiao})", codigo=code, tipo=kind, regiao=region) if region else \
+        Msg("{codigo} ({tipo})", codigo=code, tipo=kind)
+
+
+def pkg_code(path):
+    """O código (TITLE_ID) dentro do content id do cabeçalho de um .pkg; '' se não for um. Só lê os primeiros bytes."""
+    try:
+        with open(path, "rb") as f:
+            h = f.read(0x54)
+    except OSError:
+        return ""
+    if len(h) < 0x54 or h[:4] != b"\x7fPKG":
+        return ""
+    m = re.match(r"[A-Z]{2}\d{4}-([A-Z]{4}\d{5})_", h[0x30:0x54].split(b"\0", 1)[0].decode("ascii", "replace"))
+    return m.group(1) if m else ""
+
+
+def sfo_code(folder):
+    try:
+        code = str(parse_sfo(Path(folder) / "PARAM.SFO").get("TITLE_ID", ""))
+    except (ValueError, struct.error):                # PARAM.SFO estragado: não diz edição nenhuma
+        return ""
+    return code if CODE_RE.fullmatch(code) else ""
+
+
+def pkg_codes(folder):
+    d = Path(folder)
+    return [c for c in (pkg_code(p) for p in sorted(d.glob("*.pkg")) + sorted(d.glob("updates/*.pkg"))) if c]
+
+
+def why_folder(folder, as_pkgs=False):
+    """Por que a pasta escolhida não serve como jogo (ou, com as_pkgs, como pasta dos .pkg), pelo que há dentro dela."""
+    d = Path(folder)
+    where = d.name or str(d)
+    pkgs = pkg_codes(d)
+    if as_pkgs and sfo_code(d) == TITLE:
+        return Msg('{onde} já é a pasta do jogo instalado: escolha essa pasta em "Pasta do jogo…", não em "Pasta dos .pkg…".', onde=where)
+    if TITLE in pkgs and not as_pkgs:
+        return Msg('Os .pkg do jogo estão em {onde}: escolha essa pasta em "Pasta dos .pkg…", não em "Pasta do jogo…".', onde=where)
+    if sfo_code(d / "PS3_GAME") == TITLE:
+        return Msg('O jogo está uma pasta para dentro: em "Pasta do jogo…", escolha {onde}.', onde=f"{where}\\PS3_GAME")
+    codes = list(dict.fromkeys(c for c in [sfo_code(d), sfo_code(d / "PS3_GAME")] + pkgs if c and c != TITLE))
+    if codes:
+        return Msg("Achei {achados} em {onde}. Essa edição não serve: o port só funciona com o código {certo}, a edição digital "
+                   "americana do LittleBigPlanet Karting.", achados=Msg.junta([edition_name(c) for c in codes], ", "), onde=where, certo=TITLE)
+    return Msg('Não há jogo em {onde}. Em "Pasta do jogo…", escolha a pasta {certo}: ela tem PARAM.SFO e USRDIR dentro e, no '
+               'RPCS3, fica em dev_hdd0\\game. Se o seu jogo está em .pkg, escolha a pasta dele em "Pasta dos .pkg…".',
+               onde=where, certo=TITLE)
+
+
+def why_rap(path):
+    """Msg se o arquivo existe e não tem os 16 bytes de uma .rap; None = nada a dizer."""
+    try:
+        n = Path(path).stat().st_size
+    except OSError:
+        return None
+    return None if n == 16 else Msg("{nome} tem {n} bytes e não é uma licença .rap: a licença tem exatamente 16 bytes e se chama "
+                                    "{rap}. Mudar o nome de outro arquivo para .rap não funciona.", nome=Path(path).name, n=n, rap=RAP_NAME)
+
+
+def why_not(game_dir, pkg_dir, pk, raps, rp, pkg_dirs):
+    """{'game'|'pkgs'|'lic': Msg} só com o que não serve. O caminho certo devolve {}."""
+    out = {}
+    if game_dir and sfo_code(game_dir) != TITLE:
+        out["game"] = why_folder(game_dir)
+    files = pk["base"] + [p for _v, p in pk["updates"]]
+    if any(c and c != TITLE for c in map(pkg_code, files)):
+        d = files[0].parent
+        out["pkgs"] = why_folder(d.parent if d.name.lower() == "updates" else d, as_pkgs=True)
+    elif pkg_dir and not files and TITLE not in pkg_codes(pkg_dir):
+        out["pkgs"] = why_folder(pkg_dir, as_pkgs=True)
+    if raps:
+        bad = [why_rap(raps[0])]
+    else:                                              # nenhuma .rap boa: há uma com cara de licença e tamanho errado?
+        dirs = list(pkg_dirs) + ([Path(game_dir), Path(game_dir).parent] if game_dir else [])
+        bad = [why_rap(p) for d in rp for p in sorted((Path(d) / "dev_hdd0" / "home").glob(f"*/exdata/{RAP_NAME}"))]
+        bad += [why_rap(p) for d in dirs for p in sorted(Path(d).glob("*.rap"))]
+    bad = [b for b in bad if b]
+    if bad:
+        out["lic"] = bad[0]
+    return out
 
 
 UPDATE_RE = re.compile(r"-A(\d\d)(\d\d)-V\d{4}-PE\.pkg$", re.I)
@@ -288,7 +382,8 @@ def discover(game_dir=None, rap_path=None, pkg_dir=None, roots=None):
             pk = c
             break
     raps = [Path(rap_path)] if rap_path else find_rap(rp, pkg_dirs)
-    return {"rpcs3": rp, "games": games, "pkgs": pk, "raps": raps}
+    return {"rpcs3": rp, "games": games, "pkgs": pk, "raps": raps,
+            "why": why_not(game_dir, pkg_dir, pk, raps, rp, pkg_dirs)}
 
 
 STEPS = ("jogo", "atualizacao", "licenca", "elf", "programas", "montar", "shaders")
@@ -308,17 +403,22 @@ def prepare(found, log=print, progress=None, sony=None, ref=None, step=None, sha
     try:
         at("jogo")
         game = None
+        why = found.get("why") or {}
         for g in found["games"]:
             ok, ver, lines = game_info(g)
-            for ln in lines:
+            for ln in lines if ok or ver or "game" not in why else [why["game"]]:
                 log(ln)
             if ok:
                 game = (g, ver)
                 break
-        if game is None and found["pkgs"]["base"]:
+        if game is None and found["pkgs"]["base"] and "pkgs" not in why:
             log("Jogo não instalado: extraindo do .pkg (pode levar alguns minutos)...")
             g = install_from_pkgs(found["pkgs"]["base"][0], found["pkgs"]["updates"], USER_DIR / "jogo", progress, log)
             game = (g, game_info(g)[1])
+        if game is None and why:                       # a do jogo já foi ao registro; aqui saem as outras, e a tela mostra todas
+            for k in ("pkgs", "lic"):
+                if k in why and why[k] != why.get("game"):
+                    log(why[k])
         if game is None:
             raise LaunchError("não achei o jogo: instale no RPCS3 ou escolha a pasta com o .pkg")
         gdir, ver = game
@@ -342,6 +442,8 @@ def prepare(found, log=print, progress=None, sony=None, ref=None, step=None, sha
         else:
             step("atualizacao", "skip")
         at("licenca")
+        if "lic" in why:
+            raise LaunchError(why["lic"])
         if not found["raps"]:
             raise LaunchError("não achei a licença .rap do jogo (exdata do RPCS3): escolha o arquivo")
         step("licenca", "ok")
