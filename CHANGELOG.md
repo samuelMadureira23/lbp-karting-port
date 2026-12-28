@@ -2,6 +2,24 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp13 (experimental)
+
+**EN**
+- After updating, press PREPARE again: the launcher rebuilds the game on your PC. Your save and settings are kept.
+- Fixed: after opening about 33 tracks without closing the game, the next track could look broken on screen. We opened 40 tracks in a row in the same session and it did not happen again.
+- Controller vibration: the game now talks to Windows only when the vibration changes, not on every request. This path has not run on a real Xbox-type controller yet, so please tell us if you notice hitches or if the vibration feels wrong.
+- Known issue: in one of our 40 track openings, the ground showed thin coloured stripes for about 3 seconds during the start countdown, and then went back to normal.
+- Known issue: on Turtle Island, the water still shows grey patches with stepped edges, and the road is much darker than it should be. We found the cause of the dark road, and the fix is being tested for a later version.
+- Known issue: on the very first game after PREPARE, the screen can freeze for 1 to 3 seconds in two loading moments (entering the Pod and the track intro). It did not happen during the race.
+
+**PT**
+- Depois de atualizar, aperte PREPARAR de novo: o launcher monta o jogo outra vez no seu PC. O save e os ajustes ficam.
+- Consertado: depois de abrir umas 33 pistas sem fechar o jogo, a pista seguinte podia aparecer desfeita na tela. Abrimos 40 pistas seguidas no mesmo jogo aberto e não aconteceu mais.
+- Vibração do controle: o jogo agora só chama o Windows quando a vibração muda, e não a cada pedido. Esse caminho ainda não rodou num controle de verdade do tipo Xbox: se sentir engasgos ou a vibração estranha, avise.
+- Problema conhecido: em uma das nossas 40 aberturas de pista, o chão mostrou riscos coloridos finos por uns 3 segundos, na contagem da largada, e depois voltou ao normal.
+- Problema conhecido: na Turtle Island, a água ainda mostra manchas cinza com degraus, e a estrada sai bem mais escura do que deveria. Achamos a causa da estrada escura, e o conserto está em teste para uma próxima versão.
+- Problema conhecido: na primeira partida depois do PREPARAR, a tela pode congelar de 1 a 3 segundos em dois momentos de carga (a entrada no Pod e a apresentação da pista). Não aconteceu durante a corrida.
+
 ## v0.1.1-exp12 (experimental)
 
 **EN**
