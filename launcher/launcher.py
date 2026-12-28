@@ -33,6 +33,8 @@ import nucleo as _nucleo  # noqa: E402
 import core  # noqa: E402
 import i18n  # noqa: E402
 import online_versao  # noqa: E402
+import salas  # noqa: E402
+import salas_ui  # noqa: E402
 from nucleo import online, recursos, report_form
 from i18n import t  # noqa: E402
 
@@ -287,6 +289,7 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         self.restart = False
         self.busy = False
         self.proc = None
+        self._room = None
         self.step_state = {}
         self.over = {"game_dir": None, "rap_path": None, "pkg_dir": None}
         self.found = None
@@ -648,8 +651,11 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         if ready is None:
             ready = core.status(self.st, t=t)[1]
         if ready:
-            items = [(t("JOGAR"), self.play_solo), (t("OPÇÕES"), lambda: self.show_opts("Gráficos")),
-                     (t("PREPARAR"), lambda: self.show_opts("Preparar"))]
+            items = [(t("JOGAR"), self.play_solo)]
+            if recursos.ligado("online"):
+                items.append((t("ONLINE"), self.open_online))          # T-522: salas, sem digitar IP
+            items += [(t("OPÇÕES"), lambda: self.show_opts("Gráficos")),
+                      (t("PREPARAR"), lambda: self.show_opts("Preparar"))]
         else:
             items = [(t("PREPARAR O JOGO"), lambda: self.show_opts("Preparar")),
                      (t("OPÇÕES"), lambda: self.show_opts("Gráficos"))]
@@ -678,7 +684,8 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         self._menu_marker = self.canvas.create_image(0, 0, image=self._img["menu_glow"][0], anchor="w", tags="menu")
         self.canvas.configure(cursor="")
         for i, (label, cmd) in enumerate(items):
-            self._menu_item(label, (240, 294, 343, 392)[i], cmd, primary=i == 0)
+            rows = (234, 285, 327, 369, 411) if len(items) > 4 else (240, 294, 343, 392)
+            self._menu_item(label, rows[i], cmd, primary=i == 0)
         self.canvas.create_line(S(self.MENU_X), S(436), S(self.PANEL_W - 26), S(436), fill=self.CHIP_LINE, tags="menu")
         self.canvas.tag_raise("ui")
         if self._menu_index is not None and self.focus_get() is self.canvas:
@@ -985,7 +992,7 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
             for txt, style in (
                     ("Resolução interna e filtro: mais alto = mais nítido, exige uma placa de vídeo mais forte. "
                      "720p (1x) é o que os testes do port usam; 1440p e 4K ainda foram pouco testados no Karting.", "Muted.TLabel"),
-                    ("Limite de quadros: gasta menos CPU; em tela acima de 60 Hz fica menos fluido.", "Muted.TLabel"),
+                    ("Quadros por segundo: é um teto. Num PC mais fraco o jogo pode ficar abaixo dele.", "Muted.TLabel"),
                     ("Mostrar fps: o contador também aparece no título da janela. No jogo, F9 liga e desliga o painel "
                      "e F3 abre o menu do port (as mudanças de lá também ficam salvas aqui).", "Muted.TLabel"),
                     ("As opções de desempenho ficam em Avançado.", "Muted.TLabel")):
@@ -1062,9 +1069,11 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
 
     def build_online(self):
         f = self.pages["Online"]
-        ttk.Label(f, text=t("Jogar em rede local"), font=("Segoe UI Semibold", 14)).grid(
-            row=0, columnspan=2, sticky="w", padx=8, pady=8)
-        for row, (key, title) in enumerate((("nick", "Apelido"), ("servidor", "IP do amigo")), 1):
+        ttk.Label(f, text=t("Para jogar com amigos, use ONLINE no menu inicial: a sala aparece sozinha, sem digitar IP."),
+                  wraplength=S(510), justify="left").grid(row=0, columnspan=2, sticky="w", padx=8, pady=8)
+        ttk.Label(f, text=t("Sem usar as salas"), font=("Segoe UI Semibold", 14)).grid(
+            row=2, columnspan=2, sticky="w", padx=8, pady=(S(18), 8))
+        for row, key, title in ((1, "nick", "Apelido"), (3, "servidor", "IP do amigo")):
             var = tk.StringVar(value=self.vals["online", key])
             self.opt_vars["online", key] = var
             var.trace_add("write", self.mark_dirty)
@@ -1077,18 +1086,18 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
                        ("net/server/lbpk_server/servidor_karting.py", "tools/online_dns_local.py"))
         ttk.Checkbutton(f, text=t("Hospedar neste PC"), variable=host, onvalue="sim", offvalue="nao",
                         state="normal" if can_host or host.get() == "sim" else "disabled").grid(
-            row=3, column=1, sticky="w", padx=8, pady=8)
+            row=4, column=1, sticky="w", padx=8, pady=8)
         if not can_host:
             ttk.Label(f, text=t("Este pacote não inclui o servidor para hospedar partidas."), style="Muted.TLabel").grid(
-                row=6, columnspan=2, sticky="w", padx=8)
+                row=7, columnspan=2, sticky="w", padx=8)
         ip = tk.StringVar(value="—")
         def detect():
             addr = online.pick_my_ip(online.local_ipv4s())
             self.ui(ip.set, addr or t("Não encontrado"))
-        ttk.Button(f, text=t("Meu IP"), command=lambda: self.bg(detect)).grid(row=4, column=0, padx=8, sticky="w")
-        ttk.Label(f, textvariable=ip).grid(row=4, column=1, padx=8, sticky="w")
+        ttk.Button(f, text=t("Meu IP"), command=lambda: self.bg(detect)).grid(row=5, column=0, padx=8, sticky="w")
+        ttk.Label(f, textvariable=ip).grid(row=5, column=1, padx=8, sticky="w")
         ttk.Label(f, text=t("Para receber amigos, ative a hospedagem e compartilhe seu IP do Radmin. Para entrar, desative a hospedagem e informe o IP do amigo. Para jogar offline, deixe o IP vazio e a hospedagem desligada."),
-                  wraplength=S(510), style="Muted.TLabel").grid(row=5, columnspan=2, sticky="w", padx=8, pady=18)
+                  wraplength=S(510), style="Muted.TLabel").grid(row=6, columnspan=2, sticky="w", padx=8, pady=18)
         if hasattr(self, "nick_btn"):
             nick = self.opt_vars["online", "nick"]
             def update_name(*_):
@@ -1389,7 +1398,46 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         self.say("Biblioteca de shaders apagada; ela é refeita no próximo PREPARAR.")
 
     # ------------------------------------------------------------ JOGAR
-    def play_solo(self):
+    def open_online(self):
+        """T-522: a janela das salas (procurar, criar, entrar por IP)."""
+        old = getattr(self, "online_win", None)
+        if old is not None and old.winfo_exists():
+            old.lift()
+            return
+        if self.proc is not None and self.proc.poll() is None:
+            self.play_msg.configure(text=t("O jogo já está aberto (ou esperando a vaga)."))
+            return
+        w = self.online_win = salas_ui.JanelaOnline(self, t, S, self.play_room)
+        w.update_idletasks()
+        _ax, ay, _aw, ah = work_area(self)
+        x = self.winfo_rootx() + (self.winfo_width() - w.winfo_reqwidth()) // 2
+        y = max(ay, min(self.winfo_rooty(), ay + ah - w.winfo_reqheight() - S(36)))
+        w.geometry(f"+{max(0, x)}+{y}")
+        w.deiconify()
+
+    def play_room(self, action, ip, nick, cpus=0):
+        self.opt_vars[salas.K_NICK].set(nick)
+        self.show_home()
+        self.play_solo((action, ip, cpus))
+
+    def _room_settings(self, room):
+        """Põe no ini a sala escolhida; no JOGAR do menu, devolve o que havia antes dela. False = não salvou."""
+        st = dict(self.st)
+        if room is None:
+            new = salas.desfazer(self.vals, st)
+        elif room[0] == "criar":
+            new = salas.criar(self.vals, st)
+        else:
+            new = salas.entrar(self.vals, st, room[1])
+        if st == self.st:
+            return True
+        self.st = st                                   # save_all grava os dois: o ini e o estado
+        for k, v in new.items():
+            self.opt_vars[k].set(core.display_value(k[0], k[1], v, t))
+        return self.save_all()
+
+    def play_solo(self, room=None):
+        """JOGAR; com room = ("criar" | "entrar", IP, karts do computador), abre pela sala do ONLINE."""
         if self.proc is not None and self.proc.poll() is None:
             self.play_msg.configure(text=t("O jogo já está aberto (ou esperando a vaga)."))
             return
@@ -1398,10 +1446,15 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
             return
         if self.dirty and not self.save_all():
             return
+        if not self._room_settings(room):
+            return
+        self._room = room
         cmd = core.play_command(self.vals, self.st, keymap=controles_ui.keymap_path(core.USER_DIR), ui_lang=i18n.lang())
         if not cmd:
             self.play_msg.configure(text=t("Não achei o exe do jogo. Clique em PREPARAR O JOGO."))
             return
+        if room and room[0] == "criar":
+            cmd[1].update(salas.ambiente_da_sala(self.vals[salas.K_NICK], cmd[1], room[2]))
         # T-467: quem entra na partida de um amigo confere antes se a versao dele combina (fora da janela: ate 2 s)
         addr = online_versao.endereco(self.vals)
         if addr:
@@ -1437,6 +1490,8 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
             self.adv_save_novo.set(False)
             core.save_state(self.st)
         opening = t("Abrindo o jogo… Pode levar alguns segundos (a fila espera a vaga do Dono). Para sair, feche a janela do jogo.")
+        if self._room:
+            opening = t(salas_ui.NO_JOGO)
         self.play_msg.configure(text=f"{note}\n{opening}" if note else opening)
         self.refresh_status()
         self._host_poll = 0
@@ -1444,8 +1499,12 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
 
     def _friends_versions(self):
         """Fora da janela: pergunta ao servidor deste PC quem entrou com outra versao e mostra."""
-        addr = online.pick_my_ip(online.local_ipv4s())
-        notes = online_versao.avisos_de_quem_hospeda(online_versao.pergunta(addr if addr.startswith("26.") else "127.0.0.1"), t)
+        if self._room:
+            addr = self._room[1]
+        else:
+            addr = online.pick_my_ip(online.local_ipv4s())
+            addr = addr if addr.startswith("26.") else "127.0.0.1"
+        notes = online_versao.avisos_de_quem_hospeda(online_versao.pergunta(addr), t)
         if notes:
             self.ui(lambda: self.play_msg.configure(text="\n".join(notes)))
 

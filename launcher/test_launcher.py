@@ -620,7 +620,7 @@ class Opcoes(unittest.TestCase):
 
     def test_settings_env(self):
         v = {s[:2]: s[4] for s in core.SETTINGS}
-        self.assertEqual(core.settings_env(v), {"RSX_VSYNC": "0", "PORT_AUDIO_MUTE": "0"})
+        self.assertEqual(core.settings_env(v), {"PORT_FPS_CAP": "60", "RSX_VSYNC": "0", "PORT_AUDIO_MUTE": "0"})
         v.update({("video", "resolucao_interna"): "1440p (2x)", ("video", "anisotropia"): "16x",
                   ("video", "mostrar_fps"): "so_fps", ("video", "posicao_fps"): "br", ("video", "modo_janela"): "tela_cheia",
                   ("video", "antisserrilhado"): "FXAA", ("audio", "som"): "mudo", ("idioma", "jogo"): "Português (Brasil)"})
@@ -632,6 +632,27 @@ class Opcoes(unittest.TestCase):
     def test_limite_f3(self):
         for fps in ("30", "60"):
             self.assertEqual(core.settings_env({("desempenho", "limite_quadros"): fps})["PORT_FPS_CAP"], fps)
+
+    def test_quadros_por_segundo_30_e_60(self):
+        """T-523: so 30 e 60, padrao 60; o 'sem_limite' salvo antes, ou pelo F3 com o launcher aberto, vira 60."""
+        K = ("desempenho", "limite_quadros"); ini = self.tmp / "q.ini"
+        self.assertEqual(core.load_settings(ini)[K], "60")                      # quem nunca abriu
+        self.assertEqual(core.settings_env({})["PORT_FPS_CAP"], "60")
+        for escrito, vale in (("sem_limite", "60"), ("30", "30"), ("60", "60"), ("", "60"), ("120", "60"), ("lixo", "60")):
+            ini.write_text("[desempenho]\nlimite_quadros = %s\n[controle]\nf3 = 1\n" % escrito, encoding="utf-8")
+            v = core.load_settings(ini)
+            self.assertEqual((v[K], core.settings_env(v)["PORT_FPS_CAP"]), (vale, vale), escrito)
+        aberto = core.load_settings(ini)                                        # launcher aberto em 60; o F3 grava sem_limite
+        ini.write_text("[desempenho]\nlimite_quadros = sem_limite\n[controle]\nf3 = 1\n", encoding="utf-8")
+        core.save_settings(core.merge_settings(aberto, dict(aberto), core.load_settings(ini)), ini)
+        txt = ini.read_text(encoding="utf-8")
+        self.assertIn("limite_quadros = 60", txt); self.assertIn("f3 = 1", txt)
+        ini.write_text("[desempenho]\nlimite_quadros = 30\n", encoding="utf-8")       # o F3 grava 30: a escolha fica
+        self.assertEqual(core.merge_settings(aberto, dict(aberto), core.load_settings(ini))[K], "30")
+        import i18n
+        for v in ("30", "60"):
+            for t in (lambda s: s, lambda s: i18n.EN[s]):
+                self.assertEqual(core.stored_value(*K, core.display_value(*K, v, t), t), v)
 
     def test_vcvars_path_windows(self):
         from types import SimpleNamespace

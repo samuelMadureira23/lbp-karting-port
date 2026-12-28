@@ -453,6 +453,7 @@ GANCHOS = (
     ("ecc4_cull.c", "tools/spu60/ecc4_ganchos.py", {"t411_ecc4_cull_hook": 1, "t411_ecc4_lot_shadow": 1}),
     ("spline_search.c", "tools/semrpcs3b/t432/spline_ganchos.py", {"t432_spline_hook": 3}),
     ("ecc4_mapa.c", "tools/semrpcs3b/t432/mapa20_ganchos.py", {"t432_mapa_inicio": 1, "t432_mapa_desvia": 1, "t432_mapa_confere": 1}),
+    ("morph17.c", "tools/semrpcs3b/t432/morph17_ganchos.py", {"t432_morph_hook": 1}),
 )
 
 
@@ -509,6 +510,11 @@ def spu_extra_dirs(P):
     return [P["wwise"] / "lifted_rt", P["tarefas"] / "lifted_rt"] if sem_rpcs3() else []
 
 
+def ops_v3(P):
+    """T-479: o exe leva tambem a versao AVX2+FMA3 das tarefas SPU (chave SPU_OPS_V3). Sem a opcao o exe compila igual e a chave nao faz nada."""
+    return sem_rpcs3() and (Path(P["sdk"]) / "tools" / "spu_ops_v3.py").is_file()
+
+
 def step_compilar(P, elf, log, prog, lf, icon=""):
     env = build_env(log)
     env.update(BUILD_ENV)
@@ -528,6 +534,8 @@ def step_compilar(P, elf, log, prog, lf, icon=""):
     extra = ";".join(d.as_posix() for d in spu_extra_dirs(P))
     if extra:
         cfg.append(f"-DSPU_EXTRA_DIRS={extra}")
+    if ops_v3(P):
+        cfg.append("-DPORT_SPU_OPS_V3=ON")
     ext = P["root"] / "src" / "rpcs3_ext"                # o asmjit que o rpcs3_spu do SDK compila (só no exe com RPCS3)
     if not sem_rpcs3() and (ext / "3rdparty" / "asmjit" / "asmjit" / "src").is_dir():
         cfg.append(f"-DRPCS3_SRC={ext.as_posix()}")

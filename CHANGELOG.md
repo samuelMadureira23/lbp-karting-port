@@ -2,6 +2,44 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp14 (experimental)
+
+**EN**
+- After updating, press PREPARE again: the launcher rebuilds the game on your PC. Your save and settings are kept.
+- Frames per second: in Graphics you can choose 30 (same as PS3) or 60. The default is now 60, locked: the game does not go above it. On a slower PC it may run below. If you used "Unlimited", it becomes 60.
+- **Online rooms (in testing):** the launcher has a new **ONLINE** button. It lists the rooms of friends on the same Radmin VPN network, with no IP to type. Both need the same version of the port.
+  - One player clicks **Create room**; the other finds it in the list and clicks **Join room**. In both games: **pod computer > Community > Quick Play**. The race starts 15 seconds after both are ready.
+  - If you create the room and Windows asks about Python, allow it on private and public networks. The room closes when the creator's game closes.
+  - **Computer karts** (an option under Create room, off by default): 6 karts, to fill 8 with two players. The race closes 30 seconds after the first kart finishes, even a computer one; anyone still racing shows as DNF.
+  - Tested with two copies on one PC, not yet between two PCs. With computer karts, one race went through to the results; a second race in a row ran until the first kart finished, but we did not see its results.
+  - The guide (in Portuguese) is `docs/COMO_JOGAR_ONLINE_RADMIN.md`. The normal **PLAY** button still starts the game offline.
+- Less work for the processor during the race: we rewrote three parts that used to imitate the PS3. One works on any PC. The other two turn on by themselves on processors with AVX2 and FMA3 (most of them since 2013); on others, those two stay as before.
+  - **With the whole processor** (Ryzen 7700, 1440p, one story race): without a frame limit, about 7% more frames per second on average (between 6% and 8%) and about 9% less processor work per frame. With the 60 limit, now the default, you will not see more frames: what changes is that the processor works less. We have not measured how much less yet.
+  - **With the same processor limited to 4 cores:** about 6% less work per frame, and from 62 to 66 frames per second on average, also without a frame limit. That was measured with two of the three parts.
+  - Gains on other PCs may differ.
+- If anything on the track disappears, flickers or shows the wrong texture, or a character looks bent, please tell us which track it was: this is the part that changed.
+- Known issue: in one of our 40 track openings, the ground showed thin coloured stripes for about 3 seconds during the start countdown, and then went back to normal.
+- Known issue: on Turtle Island, the water still shows grey patches with stepped edges, and the road is much darker than it should be. The fix for the road is being tested for a later version.
+- Known issue: on the very first game after PREPARE, the screen can freeze for 1 to 3 seconds in two loading moments (entering the Pod and the track intro).
+
+**PT**
+- Depois de atualizar, aperte PREPARAR de novo: o launcher monta o jogo outra vez no seu PC. O save e os ajustes ficam.
+- Quadros por segundo: em Gráficos você escolhe 30 (igual ao PS3) ou 60. O padrão agora é 60, travado: o jogo não passa disso. Num PC mais fraco ele pode ficar abaixo. Quem usava "Sem limite" passa para 60.
+- **Online por salas (em teste):** o launcher tem um botão novo, **ONLINE**. Ele mostra as salas dos amigos que estão na mesma rede do Radmin VPN, sem digitar IP. Os dois precisam da mesma versão do port.
+  - Um clica em **Criar sala**; o outro acha a sala na lista e clica em **Entrar na sala**. Nos dois jogos: **computador do pod > Community > Quick Play**. A corrida larga 15 segundos depois que os dois estiverem prontos.
+  - Quem cria a sala: se o Windows perguntar pelo Python, permita em redes privadas e públicas. A sala fecha quando o jogo de quem criou fecha.
+  - **Karts do computador** (opção em Criar sala, desligada por padrão): 6 karts, para completar 8 com dois jogadores. A corrida fecha 30 segundos depois do primeiro kart a chegar, mesmo se for do computador; quem não chegou até lá aparece como DNF.
+  - Testado com dois jogos no mesmo PC, ainda não entre dois PCs. Com os karts do computador, uma corrida foi até o resultado; a segunda seguida correu até o primeiro kart chegar, mas não vimos o resultado dela.
+  - O guia está em `docs/COMO_JOGAR_ONLINE_RADMIN.md`. O **JOGAR** normal continua fora do online.
+- Menos trabalho para o processador durante a corrida: refizemos três partes que imitavam o PS3. Uma vale em qualquer PC. As outras duas ligam sozinhas em processadores com AVX2 e FMA3 (a maioria desde 2013); nos outros, essas duas seguem como antes.
+  - **Com o processador inteiro** (Ryzen 7700, 1440p, uma corrida da história): sem limite de quadros, cerca de 7% mais quadros por segundo em média (entre 6% e 8%) e cerca de 9% menos trabalho do processador por quadro. Com o limite de 60, que agora é o padrão, você não vê quadros a mais: o que muda é o processador trabalhar menos. Quanto menos, ainda não medimos.
+  - **Com o mesmo processador limitado a 4 núcleos:** cerca de 6% menos trabalho por quadro, e de 62 para 66 quadros por segundo em média, também sem limite de quadros. Essa medida foi feita com duas das três partes.
+  - Em outros PCs o ganho pode ser diferente.
+- Se qualquer coisa da pista sumir, piscar ou aparecer com a textura errada, ou um personagem aparecer torto, avise dizendo a pista: foi essa parte que mudou.
+- Problema conhecido: em uma das nossas 40 aberturas de pista, o chão mostrou riscos coloridos finos por uns 3 segundos, na contagem da largada, e depois voltou ao normal.
+- Problema conhecido: na Turtle Island, a água ainda mostra manchas cinza com degraus, e a estrada sai bem mais escura do que deveria. O conserto da estrada está em teste para uma próxima versão.
+- Problema conhecido: na primeira partida depois do PREPARAR, a tela pode congelar de 1 a 3 segundos em dois momentos de carga (a entrada no Pod e a apresentação da pista).
+
 ## v0.1.1-exp13 (experimental)
 
 **EN**

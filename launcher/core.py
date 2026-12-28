@@ -889,7 +889,7 @@ SETTINGS = [
     ("online", "hospedar", "Hospedar neste PC", ["nao", "sim"], "nao", None),
     ("video", "resolucao_interna", "Resolução interna", ["720p (1x)", "1440p (2x)", "4K (3x)"], "720p (1x)", "RSX_RES_SCALE"),
     ("video", "modo_janela", "Janela / sem borda / tela cheia", ["janela", "sem_borda", "tela_cheia"], "janela", "PORT_WINDOW"),
-    ("desempenho", "limite_quadros", "Limite de quadros", ["sem_limite", "30", "60"], "sem_limite", "PORT_FPS_CAP"),
+    ("desempenho", "limite_quadros", "Quadros por segundo", ["30", "60"], "60", "PORT_FPS_CAP"),    # T-523 (Dono 28/12): so 30 e 60; a chave do ini fica com o nome antigo porque o F3 do jogo grava nela
     ("video", "vsync", "VSync", ["0", "1"], "0", "RSX_VSYNC"),
     ("video", "mostrar_fps", "Mostrar fps", ["titulo", "so_fps", "fps_grafico", "completo"], "titulo", "RSX_OVERLAY"),
     ("video", "posicao_fps", "Canto do fps na tela", ["tl", "tr", "bl", "br"], "tl", "RSX_OVERLAY_POS"),
@@ -904,7 +904,7 @@ SETTINGS = [
 ]
 
 OPT_LABELS = {
-    ("desempenho", "limite_quadros"): {"sem_limite": "Sem limite", "30": "30 fps", "60": "60 fps"},
+    ("desempenho", "limite_quadros"): {"30": "30 (igual ao PS3)", "60": "60 (travado em 60)"},
     ("video", "modo_janela"): {"janela": "Janela", "sem_borda": "Sem borda", "tela_cheia": "Tela cheia"},
     ("video", "vsync"): {"0": "Desligado", "1": "Ligado"},
     ("video", "mostrar_fps"): {"titulo": "Só no título da janela", "so_fps": "Na tela: só fps",
@@ -921,7 +921,8 @@ OPT_LABELS = {
 RES_SCALE = {"720p (1x)": None, "1440p (2x)": "2", "4K (3x)": "3"}
 # valores antigos do ini (versões velhas do F3 gravavam 'na_tela')
 LEGACY = {("video", "mostrar_fps"): {"na_tela": "completo", "nao": "titulo"}, ("video", "antisserrilhado"): {"SMAA": "FXAA"},
-          ("video", "resolucao_interna"): {"1080p (1,5x)": "720p (1x)"}}
+          ("video", "resolucao_interna"): {"1080p (1,5x)": "720p (1x)"},
+          ("desempenho", "limite_quadros"): {"sem_limite": "60"}}      # T-523: padrao antigo, e o que o F3 ainda grava
 OVERLAY_MODES = {"so_fps": "1", "fps_grafico": "2", "completo": "3"}
 
 

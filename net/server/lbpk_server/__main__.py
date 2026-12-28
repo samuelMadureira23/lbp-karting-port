@@ -4,7 +4,8 @@ Sobe:
 - S1 PlayerConnect HTTP (porta 10050);
 - S2 diretorio bombd TCP+SSL3 (porta 10501);
 - S3 gamemanager (10505) e S4 matchmaking (10510), bombd TCP+SSL3: handshake + metodos aprendidos no O-4 (T-234);
-- S5 gameserver (UDP 50002): o RUDP da partida (gameserver.py, T-267).
+- S5 gameserver (UDP 50002): o RUDP da partida (gameserver.py, T-267);
+- com LBPK_SALA_NOME no ambiente, o anuncio da sala (UDP 10660; anuncio.py, T-522).
 
 Escuta so em 127.0.0.1 por padrao. `--escutar` aceita um IP da rede local, mas nunca 0.0.0.0 sem
 `--rede-local-confirmada`. Nada aqui fala com a internet.
@@ -19,7 +20,7 @@ import subprocess
 import sys
 import threading
 
-from . import bombd, cripto, gameserver, playerconnect, simserver
+from . import anuncio, bombd, cripto, gameserver, playerconnect, simserver
 from .sessoes import Sessoes
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -103,6 +104,7 @@ def main(argv=None) -> int:
 
     for srv in servidores:
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+    sala = anuncio.do_ambiente(a.escutar, s5.ao_host, s5._trava)
     logging.getLogger("lbpk_server").info(
         "no ar: PlayerConnect http://%s:%d  |  bombd (SSL3) directory %d, gamemanager %d, matchmaking %d, gameserver UDP %d em %s  |  "
         "anuncia %s%s  |  Ctrl+C para sair", a.escutar, a.porta_pc, a.porta_dir, a.porta_gm, a.porta_mm, a.porta_gs, a.escutar,
@@ -114,6 +116,8 @@ def main(argv=None) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        if sala:
+            sala.para()
         for srv in servidores:
             srv.shutdown()
     return 0

@@ -327,6 +327,58 @@ def main() -> int:
     confere(srv.de_tipo(c6.addr, 0x2B) == [(c6.addr, 0x2B, estado)] and not srv.de_tipo(c5.addr, 0x2B),
             "KartNetState de um chega ao outro")
 
+    print("7) CPU na corrida (T-527): lista, donos, grid, resultado e saida do dono")
+    from . import cpu
+    H = simserver.str_hash_u32
+
+    def lista(c):
+        """a ultima lista AiInfo que c recebeu: 10 x (OwnerName, UIDName, AIName, AIProfile), lida como o jogo le."""
+        d = [x[2] for x in srv.de_tipo(c.addr, 0x40) if struct.unpack_from(">i", x[2])[0] == s7.guid[simserver.OBJ_AI]][-1]
+        d, j, out = d[8:], 0, []
+        for _ in range(40):
+            n = struct.unpack_from(">I", d, j)[0]
+            out.append(d[j + 4:j + 4 + n].rstrip(bytes(1)).decode())
+            j += 4 + n
+        return [tuple(out[i:i + 4]) for i in range(0, 40, 4)], j == len(d)
+
+    def info2(uid, unico, puro):
+        corpo = struct.pack(">iiiIiBi", 0, uid, uid, H(unico), 0, 0, 0)
+        for x in (unico, puro, ""):
+            corpo += simserver._str(x)
+        return struct.pack(">i", 1) + corpo
+
+    confere(cpu.quantos() == 0 and cpu.dados([]) == bytes(160), "sem LBPK_NUM_CPU a lista vai vazia, como antes")
+    os.environ["LBPK_NUM_CPU"] = "6"
+    c7, c8 = conexao(7, "ana"), conexao(8, "bia")
+    c7.jogo = c8.jogo = "cpu_1"
+    u7, u8 = H("aaana"), H("bbbia")
+    for c, u, n, unico in ((c7, u7, "ana", "aaana"), (c8, u8, "bia", "bbbia")):
+        srv.conexoes[c.addr] = c
+        sim.entrou(srv, c)
+        sim(srv, c, True, monta(T_CREATE_INFO, u, info2(c.jogador, unico, n)))
+    s7 = sim.salas["cpu_1"]
+    sim._muda(srv, s7, COUNTING)
+    v7, inteira = lista(c7)
+    confere(inteira and v7 == lista(c8)[0], "a mesma lista de CPU aos dois, com as 10 vagas inteiras")
+    confere([x[0] for x in v7] == ["ana", "bia"] * 3 + [""] * 4 and [x[1] for x in v7[:6]] == [f"online_ai_{i}" for i in range(6)]
+            and len({x[2] for x in v7[:6]}) == 6 and {x[3] for x in v7[:6]} == {"MID"}, "6 CPU, 3 de cada jogador, nomes diferentes")
+    grid = [struct.unpack_from(">I", s7.d_grid(), 5 * i)[0] for i in range(12)]
+    confere(grid == [u7, u8] + [H(f"online_ai_{i}") for i in range(6)] + [0] * 4, "grid: os 2 jogadores e os 6 CPU")
+    s7.estado, s7.race_state = RACE_IN_PROGRESS, RS_RACING
+    k0, k1 = H("online_ai_0"), H("online_ai_1")
+    with srv._trava:
+        sim(srv, c7, True, monta(0x16, u7, parcial(u7, [linha(u7, 90.0), linha(k0, 80.0), linha(k1, 1.0)])))
+        sim(srv, c8, True, monta(0x16, u8, parcial(u8, [linha(u8, 95.0), linha(k0, 2.0), linha(k1, 85.0)])))
+    confere(simserver.fim_corrida.ordena(s7.resultados) == [k0, k1, u7, u8], "cada CPU vale pelo que o dono dele mandou")
+    with srv._trava:
+        srv._remove(c8, "teste: saiu correndo")
+    confere([x[0] for x in lista(c7)[0]] == ["ana"] * 3 + [""] * 7 and k1 not in s7.dono_cpu, "o dono sai: os CPU dele saem da lista")
+    ordem = [x[1] for x in srv.enviadas if x[0] == c7.addr]
+    confere(ordem.index(T_PLAYER_LEAVE) < len(ordem) - 1 - ordem[::-1].index(0x40), "PlayerLeave antes da lista nova")
+    confere(cpu.reparte([(1, "x"), (2, "x")], 6) == [] and len(cpu.reparte([(i, f"j{i}") for i in range(5)], 6)) == 3,
+            "apelido repetido nao recebe CPU; o total nunca passa de 8 karts")
+    del os.environ["LBPK_NUM_CPU"]
+
     print("6) servidor reiniciado (O-5c): o login de quem ja entrou volta do disco")
     reinicio()
     print("PASS" if not falhas else f"FAIL: {len(falhas)} falha(s)")

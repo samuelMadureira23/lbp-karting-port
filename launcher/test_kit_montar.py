@@ -177,12 +177,13 @@ class GanchosTests(Base):
         shutil.rmtree(rt, ignore_errors=True)
         funcs = {t: ["%s_spu_func_%08X" % (t, ea)] for t, (_fp, ea) in self.TAREFAS.items()}
         funcs["t353_20"] = ["t353_20_spu_func_%08X%s" % (a, s) for a in (0x6D08, 0x7978, 0x8460, 0x8670, 0x9968) for s in ("", "_z")]
+        funcs["t353_17"] = ["t353_17_spu_func_000041F8"]                # T-509: a tarefa #17
         fim = "        if (ctx->gpr[3]._u32[0] == 0) { ctx->pc = 0x9968; g_spu_trampoline_fn = t353_20_spu_func_00009968%s; return; }\n"
-        corpo = {"t353_20_spu_func_00008670" + s: fim % s for s in ("", "_z")}      # o fim da lista de malhas, onde o mapa entra (T-489)
+        corpo = {"t353_20_spu_func_00008670" + s: fim % s for s in ("", "_z")}      # o fim da lista de malhas, onde o mapa entra (T-490)
         for t, fs in funcs.items():
             (rt / t).mkdir(parents=True)
             (rt / t / "spu_recomp.c").write_text('#include "spu_recomp.h"\n' + "".join("void %s(spu_context* ctx) {\n%s}\n" % (f, corpo.get(f, "")) for f in fs), encoding="utf-8")
-        (rt / "t353_register.c").write_text("".join('spu_t353_register(0x%sULL, 1, "%s");\n' % (fp, t) for t, (fp, _ea) in {**self.TAREFAS, "t353_20": ("ECC480370C889455", 0)}.items()
+        (rt / "t353_register.c").write_text("".join('spu_t353_register(0x%sULL, 1, "%s");\n' % (fp, t) for t, (fp, _ea) in {**self.TAREFAS, "t353_20": ("ECC480370C889455", 0), "t353_17": ("E2E330D3C0C10035", 0)}.items()
                                                     if t not in self.sem), encoding="utf-8")
 
     def roda(self, troca=None):
@@ -201,7 +202,8 @@ class GanchosTests(Base):
     def test_ganchos_entram_no_lift(self):
         self.roda()
         rt = self.P["tarefas"] / "lifted_rt"
-        self.assertEqual(self.cmds, ["lift_spu_tarefas.py", "ecc4_ganchos.py", "spline_ganchos.py", "mapa20_ganchos.py"])
+        self.assertEqual(self.cmds, ["lift_spu_tarefas.py", "ecc4_ganchos.py", "spline_ganchos.py", "mapa20_ganchos.py", "morph17_ganchos.py"])
+        self.assertEqual(kit.tarefas_com_gancho(rt, "t432_morph_hook"), ["t353_17"])
         self.assertEqual(kit.tarefas_com_gancho(rt, "t432_spline_hook"), sorted(self.TAREFAS))
         for f in ("t411_ecc4_cull_hook", "t432_mapa_inicio", "t432_mapa_desvia", "t432_mapa_confere"):
             self.assertEqual(kit.tarefas_com_gancho(rt, f), ["t353_20"])
@@ -225,11 +227,19 @@ class GanchosTests(Base):
             self.roda()
 
     def test_mapa_da_20_sem_script_ou_sem_efeito_para(self):
-        """T-489: a chave SPU_ECC4_MAPA sem os 3 ganchos nao faz nada, e o exe compila igual: o PREPARAR tem de parar."""
+        """T-490: a chave SPU_ECC4_MAPA sem os 3 ganchos nao faz nada, e o exe compila igual: o PREPARAR tem de parar."""
         with self.assertRaisesRegex(kit.MontarError, "t432_mapa_inicio entrou em 0 de 1"):
             self.roda({"mapa20_ganchos.py": lambda: None})
         (self.root / "tools" / "semrpcs3b" / "t432" / "mapa20_ganchos.py").unlink()
         with self.assertRaisesRegex(kit.MontarError, "mapa20_ganchos.py"):
+            self.roda()
+
+    def test_17_sem_script_ou_sem_efeito_para(self):
+        """T-509: a chave SPU_MORPH_NATIVE sem o gancho nao faz nada, e o exe compila igual."""
+        with self.assertRaisesRegex(kit.MontarError, "t432_morph_hook entrou em 0 de 1"):
+            self.roda({"morph17_ganchos.py": lambda: None})
+        (self.root / "tools" / "semrpcs3b" / "t432" / "morph17_ganchos.py").unlink()
+        with self.assertRaisesRegex(kit.MontarError, "morph17_ganchos.py"):
             self.roda()
 
     def test_sdk_antigo_nao_pede_o_gancho_novo(self):
@@ -281,6 +291,13 @@ class CompilarTests(Base):
         self.assertEqual(extra.split("=", 1)[1].split(";"),
                          [(self.P["wwise"] / "lifted_rt").as_posix(), (self.P["tarefas"] / "lifted_rt").as_posix()])
         self.assertFalse(any(c.startswith("-DRPCS3_SRC") for c in cfg))      # nada do RPCS3 externo, nem o asmjit
+
+    def test_versao_avx2_das_tarefas_so_com_o_sdk_que_a_tem(self):
+        self.assertNotIn("-DPORT_SPU_OPS_V3=ON", self.compila()[0])      # T-479: SDK antigo
+        (self.P["sdk"] / "tools").mkdir(parents=True, exist_ok=True)
+        (self.P["sdk"] / "tools" / "spu_ops_v3.py").write_text("", encoding="utf-8")
+        self.cmds.clear()
+        self.assertIn("-DPORT_SPU_OPS_V3=ON", self.compila()[0])
 
     def test_nao_precisa_da_pasta_gpl_nem_do_asmjit(self):
         ext = self.root / "src" / "rpcs3_ext" / "3rdparty" / "asmjit" / "asmjit" / "src"

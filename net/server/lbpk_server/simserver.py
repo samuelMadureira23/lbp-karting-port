@@ -17,7 +17,7 @@ import struct
 import threading
 import time
 
-from . import bombd, fim_corrida, itens
+from . import bombd, cpu, fim_corrida, itens
 
 log = logging.getLogger("simserver")
 
@@ -200,6 +200,8 @@ class Sala:
         self.contagem_ms = int(os.environ.get("LBPK_CONTAGEM_MS", "15000"))
         self.race = event_settings(self.pista, self.min_humanos)
         self.arbitro = itens.Arbitro()
+        self.cpus: list = []                    # T-527: (addr do dono, apelido, UIDName, AIName) desta corrida
+        self.dono_cpu: dict[int, tuple] = {}    # NameUid do CPU -> addr do dono
         self.voto = fim_corrida.Votacao()
         self.zera_fim()
         self.volta_ate = 0.0                    # monotonic: ate quando esperar a volta espontanea a sala (0 = ninguem a esperar)
@@ -219,13 +221,25 @@ class Sala:
         return struct.pack(">5i8I", self.race_state, 0, 3, self.t_fim, self.t_pos, *([0] * 8))
 
     def d_grid(self) -> bytes:
-        uids = [u for u in self.uid.values() if u][:12]
+        uids = ([u for u in self.uid.values() if u] + list(self.dono_cpu))[:12]
         return b"".join(struct.pack(">IB", u, 0) for u in uids) + bytes(5 * (12 - len(uids)))
+
+    def poe_cpus(self, lista: list) -> None:
+        self.cpus = lista
+        self.dono_cpu = {str_hash_u32(uid): addr for addr, _, uid, _ in lista}
+
+    def escolhe_cpus(self) -> None:
+        """Reparte os CPU entre quem esta na sala (LBPK_NUM_CPU; 0 = nenhum)."""
+        donos = []
+        for c in self.membros:
+            info = next((self.infos[u] for u in self.info_de.get(c.addr, ()) if u in self.infos), None)
+            donos.append((c.addr, cpu.apelido(info) if info else ""))
+        self.poe_cpus(cpu.reparte(donos, cpu.quantos()))
 
     def iniciais(self) -> list:
         """(tipo, tag, dados) na ordem do construtor Competitive + RaceSettings (o servidor e o dono)."""
         return [(OBJ_VOTE, "VotePackage", self.voto.dados()), (OBJ_GAMEROOM, "GameroomState", self.d_gameroom()),
-                (OBJ_SPECT, "SpectatorInfo", self.d_spect()), (OBJ_AI, "AiInfo", bytes(160)),
+                (OBJ_SPECT, "SpectatorInfo", self.d_spect()), (OBJ_AI, "AiInfo", cpu.dados(self.cpus)),
                 (OBJ_GRID, "StartingGrid", self.d_grid()), (OBJ_RACE, "EventSettings", self.race)]
 
 
@@ -302,9 +316,17 @@ class SimServer:
                 for uid, e in list(sala.infos.items()):
                     sala.infos[uid] = struct.pack(">i", INFO_OP) + e[4:]
                 self._infos(srv, sala)
-            self._sync(srv, sala, OBJ_GRID, sala.d_grid())
+            self._cpus_e_grid(srv, sala)
             self._sync(srv, sala, OBJ_SPECT, sala.d_spect())
         self._sync(srv, sala, OBJ_GAMEROOM, sala.d_gameroom())
+
+    def _cpus_e_grid(self, srv, sala: Sala) -> None:
+        antes = sala.cpus
+        sala.escolhe_cpus()
+        if sala.cpus or antes:
+            log.info("sala %s: %d CPU %s", sala.nome, len(sala.cpus), [f"{uid}={nome}:{dono}" for _, dono, uid, nome in sala.cpus])
+            self._sync(srv, sala, OBJ_AI, cpu.dados(sala.cpus))
+        self._sync(srv, sala, OBJ_GRID, sala.d_grid())
 
     def _race(self, srv, sala: Sala, rs: int) -> None:
         log.info("sala %s: RaceState %d -> %d", sala.nome, sala.race_state, rs)
@@ -406,12 +428,19 @@ class SimServer:
         sala.enviou.discard(c.addr)
         for pid in sala.info_de.pop(c.addr, ()):
             sala.infos.pop(pid, None)
+        soltos = sala.arbitro.saiu(uid or 0)
+        for u in [u for u, dono in sala.dono_cpu.items() if dono == c.addr]:   # os CPU dele saem da corrida com ele
+            soltos += sala.arbitro.saiu(u)
+            sala.estados.pop(u, None)
+        cpus = [x for x in sala.cpus if x[0] != c.addr]
+        mudou = len(cpus) != len(sala.cpus)
+        sala.poe_cpus(cpus)
         dele = [g for g, dono in sala.dono_obj.items() if dono == c.addr]
         for g in dele:
             del sala.dono_obj[g]
             sala.objetos.pop(g, None)
         return {"nome": getattr(c, "nome", "") or "", "objetos": dele,
-                "itens": sala.arbitro.saiu(uid or 0), "grid_aberto": sala.tipo == "competitive" and sala.estado < RACE_IN_PROGRESS}
+                "itens": soltos, "cpus": mudou, "grid_aberto": sala.tipo == "competitive" and sala.estado < RACE_IN_PROGRESS}
 
     def _avisos_de_saida(self, sala: Sala, recibo: dict) -> list[bytes]:
         """Fase 2a (sem rede): as mensagens que CADA sobrevivente recebe, nesta ordem: o que sumiu com ele
@@ -426,7 +455,10 @@ class SimServer:
 
     def _regrid(self, srv, sala: Sala) -> None:
         """Antes da largada o grid depende de quantos humanos ficaram: refaz e reenvia o estado dos jogadores."""
-        self._sync(srv, sala, OBJ_GRID, sala.d_grid())
+        if sala.estado == COUNTING:
+            self._cpus_e_grid(srv, sala)
+        else:
+            self._sync(srv, sala, OBJ_GRID, sala.d_grid())
         self._bulk(srv, sala)
 
     def saiu(self, srv, c, motivo: str = "") -> None:
@@ -448,6 +480,8 @@ class SimServer:
             for msg in avisos:
                 self._manda(srv, destino, msg)
         self._itens(srv, sala, recibo["itens"])
+        if recibo["cpus"]:       # depois do PlayerLeave: o jogo usa a lista antiga para tirar os karts de quem saiu
+            self._sync(srv, sala, OBJ_AI, cpu.dados(sala.cpus))
         if recibo["grid_aberto"]:
             self._regrid(srv, sala)
 
@@ -549,6 +583,7 @@ class SimServer:
             log.info("sala %s: %08x chegou (PlayerFinishedEvent %s)", sala.nome, rem, carga[:24].hex())
             for d in self._outros(sala, c):
                 self._manda(srv, d, bruto)
+            # a carga e a hora do fim (agora + 30 s), posta pelo jogo que viu o 1o kart chegar, CPU incluido (func_005EF610, T-527)
             if sala.race_state == RS_RACING:
                 sala.fim_em = time.monotonic() + FIM_ESPERA_S
                 sala.t_fim = _i32(bombd.server_time() + int(max(0.0, FIM_ESPERA_S - 5) * 1000))
@@ -561,7 +596,7 @@ class SimServer:
             log.info("sala %s: resultado de %08x: %s", sala.nome, rem, [el for el, _ in novos.values()])
             # cada jogador vale para o proprio kart; linha de outro dono so entra se ninguem a mandou
             for u, r in novos.items():
-                if u == rem or u not in sala.resultados:
+                if u == rem or u not in sala.resultados or sala.dono_cpu.get(u) == c.addr:
                     sala.resultados[u] = r
             sala.enviou.add(c.addr)
         elif len(carga) == 4:
@@ -575,7 +610,7 @@ class SimServer:
         if rem and c.addr not in sala.uid:
             sala.uid[c.addr] = rem
             if sala.tipo == "competitive" and sala.estado == COUNTING:   # chegou na contagem: entra no grid
-                self._sync(srv, sala, OBJ_GRID, sala.d_grid())
+                self._cpus_e_grid(srv, sala)
         flag = {T_READY: F_READY, T_DL_OK: F_DL, T_NIS_PRONTO: F_NIS, T_EVENT_PRONTO: F_EVENT}.get(tipo)
         if flag:
             sala.flags[c.addr] = sala.flags.get(c.addr, 0) | flag

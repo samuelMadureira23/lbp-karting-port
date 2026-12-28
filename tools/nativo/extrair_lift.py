@@ -17,6 +17,7 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--prefix', default='nho_')
     ap.add_argument('--lista', action='append', default=[], help='arquivo com um VA por linha (1a coluna; # comenta)')
+    ap.add_argument('--troca', action='append', default=[], help='nome=outro: troca o identificador nos corpos copiados (T-429)')
     ap.add_argument('vas', nargs='*')
     a = ap.parse_args()
     vas = list(a.vas)
@@ -47,7 +48,11 @@ def main():
     miss = [v for v in want if v not in found]
     if miss:
         print('extrair_lift: nao achei', miss, file=sys.stderr); return 1
+    for t in a.troca:
+        de, para = t.split('=')
+        for v in want: found[v] = re.sub(rf'\b{de}\b', para, found[v])
     out = ['/* GERADO por tools/nativo/extrair_lift.py a partir do lift (codigo do jogo): NAO versionar. */\n', preamble]
+    out += [f'void {p}(ppu_context* ctx);\n' for p in sorted({t.split('=')[1] for t in a.troca})]
     for v in want:
         out.append(f'\nvolatile unsigned long long {a.prefix}n_{v};\nvoid {a.prefix}{v}(ppu_context* ctx) {{\n        {a.prefix}n_{v} = {a.prefix}n_{v} + 1;')
         out.append(found[v])

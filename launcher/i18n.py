@@ -320,9 +320,43 @@ EN.update({
 for arrow in "↑↓←→":
     EN["Analógico dir. " + arrow] = "Right stick " + arrow
     EN["Analógico esq. " + arrow] = "Left stick " + arrow
-EN.update({"Limite de quadros": "Frame rate limit", "Sem limite": "Unlimited",
-           "Limite de quadros: gasta menos CPU; em tela acima de 60 Hz fica menos fluido.":
-               "Frame rate limit: uses less CPU, but looks less smooth on displays above 60 Hz."})
+EN.update({"Quadros por segundo": "Frames per second", "30 (igual ao PS3)": "30 (same as PS3)", "60 (travado em 60)": "60 (locked at 60)",
+           "Quadros por segundo: é um teto. Num PC mais fraco o jogo pode ficar abaixo dele.":
+               "Frames per second: this is a cap. On a slower PC the game may run below it."})
+
+# T-522: salas do online (salas_ui.py)
+EN.update({
+    "ONLINE": "ONLINE", "Online": "Online",
+    "Radmin VPN ligado. O amigo precisa estar na mesma rede do Radmin.": "Radmin VPN is on. Your friend must be in the same Radmin network.",
+    "Radmin VPN desligado. Ligue o Radmin e entre na mesma rede do seu amigo.":
+        "Radmin VPN is off. Turn it on and join the same network as your friend.",
+    "Seu apelido": "Your nickname",
+    "Apelido: de 3 a 16 letras, números, - ou _, começando por letra.": "Nickname: 3 to 16 letters, numbers, - or _, starting with a letter.",
+    "Seu apelido é igual ao de quem criou a sala. Troque o seu.": "Your nickname is the same as the host's. Change yours.",
+    "Procurar salas": "Find rooms", "Criar sala": "Create room", "Entrar por IP": "Join by IP",
+    "Entrar na sala": "Join room", "Entrar": "Join", "Fechar": "Close",
+    "Anfitrião": "Host", "Jogadores": "Players", "Versão": "Version", "Situação": "Status",
+    "Seu PC vira o anfitrião e a sala aparece na lista dos seus amigos. Se o Windows perguntar pelo Python, permita também em redes públicas.":
+        "Your PC becomes the host and the room shows up in your friends' list. If Windows asks about Python, allow public networks too.",
+    "Karts do computador": "Computer karts",
+    "Até 6, para completar 8 karts. A corrida fecha 30 segundos depois do primeiro kart a chegar, mesmo se for do computador.":
+        "Up to 6, to fill 8 karts. The race closes 30 seconds after the first kart finishes, even a computer one.",
+    "Para criar sala, ligue o Radmin VPN e abra esta janela de novo.": "To create a room, turn on Radmin VPN and open this window again.",
+    "Só se a sala não aparecer na lista: digite o IP de quem criou a sala.": "Only if the room is not in the list: type the host's IP.",
+    "Procurando salas…": "Looking for rooms…",
+    "Nenhuma sala ainda. Peça para o amigo clicar em ONLINE > Criar sala. Se o Windows perguntar sobre a rede, permita o acesso.":
+        "No rooms yet. Ask your friend to click ONLINE > Create room. If Windows asks about the network, allow access.",
+    "Clique numa sala para escolher.": "Click a room to select it.",
+    "Essa corrida já largou. Espere a sala abrir de novo.": "That race has already started. Wait for the room to open again.",
+    "Essa sala está cheia.": "That room is full.",
+    "No jogo: computador do pod > Community > Quick Play. Entrem juntos: a corrida larga 15 segundos depois que os dois estiverem prontos.":
+        "In the game: pod computer > Community > Quick Play. Go in together: the race starts 15 seconds after both of you are ready.",
+    "Aberta": "Open", "Abrindo": "Opening", "Já largou": "Race started", "Cheia": "Full",
+    "Outra versão: atualizem": "Other version: update",
+    "Para jogar com amigos, use ONLINE no menu inicial: a sala aparece sozinha, sem digitar IP.":
+        "To play with friends, use ONLINE in the main menu: the room shows up by itself, no IP to type.",
+    "Sem usar as salas": "Without rooms",
+})
 
 # T-467: aviso de versoes diferentes no online (online_versao.py)
 EN.update({

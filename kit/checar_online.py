@@ -5,7 +5,7 @@ Confere, sem mudar nada:
   1. Python 3.10+ e o pythonw.exe ao lado (o jogo sobe o servidor sem janela com ele);
   2. o servidor e o DNS do port na pasta (net\\server\\lbpk_server e tools\\online_dns_local.py);
   3. o IP 26.x do Radmin VPN neste PC;
-  4. as portas livres nesse IP: TCP 10050/10501/10505/10510, UDP 50002 e 53 (ninguem mais hospedando);
+  4. as portas livres nesse IP: TCP 10050/10501/10505/10510, UDP 50002, 53 e 10660 (ninguem mais hospedando);
   5. o port_settings.ini: [online] hospedar=sim e nick.
 Sai 0 se tudo pronto, 1 se falta algo (cada falta diz o que fazer). --so-arquivos = so 1 e 2 (teste do pacote).
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 TCP = (10050, 10501, 10505, 10510)
-UDP = (50002, 53)
+UDP = (50002, 53, 10660)      # 10660: o anuncio da sala (T-522)
 faltas: list[str] = []
 
 
@@ -85,17 +85,15 @@ def main(argv=None) -> int:
             ocupadas = [f"TCP {p}" for p in TCP if not porta_livre(ip, p, socket.SOCK_STREAM)]
             ocupadas += [f"UDP {p}" for p in UDP if not porta_livre(ip, p, socket.SOCK_DGRAM)]
             linha(not ocupadas, "portas livres em %s (%s)" % (ip, ", ".join(ocupadas) or "TCP 10050/10501/10505/10510, "
-                                                              "UDP 50002 e 53"),
+                                                              "UDP 50002, 53 e 10660"),
                   "outro servidor ja esta aberto (outro jogo com Hospedar=Sim?): feche-o antes")
-            print(f"\n  Passe aos amigos o IP {ip} (F3 > Online > IP do servidor).")
+            print(f"\n  No launcher: ONLINE > Criar sala. A sala aparece sozinha para os amigos; se nao aparecer, o IP e {ip}.")
         cfg = configparser.ConfigParser(strict=False)
         lido = bool(cfg.read(a.ini, encoding="utf-8"))
         hosp = cfg.get("online", "hospedar", fallback="").strip().lower() if lido else ""
         nick = cfg.get("online", "nick", fallback="").strip() if lido else ""
-        linha(hosp == "sim", f"{Path(a.ini).name}: [online] hospedar={hosp or '(vazio)'}",
-              "no jogo: F3 > Online > Hospedar servidor neste PC: Sim, e reabra o jogo")
-        linha(3 <= len(nick) <= 16, f"{Path(a.ini).name}: [online] nick={nick or '(vazio)'}",
-              "no jogo: F3 > Online > Seu nick (3 a 16 letras, numeros, _ ou -)")
+        # T-522: o Criar sala do launcher preenche os dois; aqui so informa
+        print(f"  {Path(a.ini).name}: [online] hospedar={hosp or '(vazio)'}, nick={nick or '(vazio)'} (o Criar sala preenche os dois)")
         print("\n  Firewall: na primeira vez o Windows pergunta pelo Python; marque REDES PUBLICAS (o Radmin e publica).")
     print("\nRESULT:", "PRONTO" if not faltas else f"FALTA {len(faltas)} item(ns)")
     return 0 if not faltas else 1
