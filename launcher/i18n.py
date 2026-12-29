@@ -339,8 +339,18 @@ EN.update({
     "Seu PC vira o anfitrião e a sala aparece na lista dos seus amigos. Se o Windows perguntar pelo Python, permita também em redes públicas.":
         "Your PC becomes the host and the room shows up in your friends' list. If Windows asks about Python, allow public networks too.",
     "Karts do computador": "Computer karts",
-    "Até 6, para completar 8 karts. A corrida fecha 30 segundos depois do primeiro kart a chegar, mesmo se for do computador.":
-        "Up to 6, to fill 8 karts. The race closes 30 seconds after the first kart finishes, even a computer one.",
+    "A corrida fecha 30 segundos depois do primeiro kart a chegar, mesmo se for do computador.":
+        "The race closes 30 seconds after the first kart finishes, even a computer one.",
+    "Pista": "Track",
+    "Sorteada": "Random",
+    "Nenhum": "None",
+    "Vale para a primeira corrida. As seguintes saem da votação no fim de cada corrida.":
+        "For the first race. The next ones come from the vote after each race.",
+    "Nível": "Level",
+    "Fácil": "Easy",
+    "Normal": "Normal",
+    "Difícil": "Hard",
+    "Muito difícil": "Very hard",
     "Para criar sala, ligue o Radmin VPN e abra esta janela de novo.": "To create a room, turn on Radmin VPN and open this window again.",
     "Só se a sala não aparecer na lista: digite o IP de quem criou a sala.": "Only if the room is not in the list: type the host's IP.",
     "Procurando salas…": "Looking for rooms…",

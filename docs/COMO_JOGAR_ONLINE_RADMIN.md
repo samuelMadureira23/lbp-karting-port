@@ -13,9 +13,12 @@ Vale para a **v0.1.1-exp14 em diante**. Não precisa digitar IP: quem hospeda cr
 3. Se o Windows perguntar pelo Python, marque **redes privadas e públicas** e clique em Permitir. Isso só aparece na primeira vez.
 4. No jogo, espere o amigo chegar ao pod. Depois vá ao **computador do pod > Community > Quick Play**.
 
+### Pista (opcional)
+- Em **Criar sala**, escolha a **Pista** antes de criar. Sem escolher, ela é sorteada.
+- Vale para a primeira corrida. As seguintes saem da votação no fim de cada corrida.
+
 ### Karts do computador (opcional)
-- Em **Criar sala**, marque **Karts do computador** antes de criar. Só quem cria a sala escolhe, e a opção vem desligada toda vez.
-- Entram 6 karts, para completar 8 com dois jogadores.
+- Em **Criar sala**, escolha quantos **Karts do computador** entram, de 1 a 6. Só quem cria a sala escolhe, e a lista volta a **Nenhum** toda vez.
 - A corrida fecha **30 segundos depois do primeiro kart a chegar**, mesmo se for do computador. Quem não chegou até lá aparece como DNF.
 - Está em teste: vimos uma corrida inteira, com o mesmo resultado nas duas telas. A segunda corrida seguida largou e correu, mas o resultado dela ainda não foi visto.
 

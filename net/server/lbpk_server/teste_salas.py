@@ -5,6 +5,7 @@ SimServer manda) e as funcoes de verdade do SimServer, do gameserver (remocao) e
 """
 from __future__ import annotations
 
+import base64
 import os
 import struct
 import sys
@@ -13,6 +14,7 @@ import threading
 os.environ.setdefault("LBPK_MIN_HUMANOS", "2")
 os.environ.setdefault("LBPK_JOGO_DO_SERVIDOR", "1")
 os.environ.setdefault("LBPK_ESPERA_MAX_S", "0.2")
+os.environ.setdefault("LBPK_AVISO_FALTA_S", "0.2")
 
 from . import bombd, gameserver, simserver   # noqa: E402
 from .simserver import (COUNTING, F_DL, F_EVENT, F_NIS, F_READY, RACE_IN_PROGRESS, RS_RACING, SIM_UID,  # noqa: E402
@@ -110,7 +112,29 @@ def main() -> int:
     srv.ao_sair += [sim.saiu, bombd.ouvinte_de_saida(ctx)]
     gm = bombd.GameManagerHandler.__new__(bombd.GameManagerHandler)
     gm.ctx = ctx
+    gm.client_address = ("127.0.0.1", 0)
     partidas = gm._partidas()
+
+    def notas():
+        """A nota que o jogo daria a cada sala da lista (func_001A54A8: 1 se __JOIN_MODE = OPEN). Nota 0 = o jogo cai."""
+        b = base64.b64decode(gm._lista_de_jogos(bombd.Transacao("gamebrowser", "listGames")).get("serverGameList"))
+        cab = base64.b64decode(gm._lista_de_jogos(bombd.Transacao("gamebrowser", "listGames")).get("serverGameListHeader"))
+        pos, saida = 0, []
+
+        def texto():
+            nonlocal pos
+            n = struct.unpack_from(">I", b, pos)[0]
+            pos += 4 + n
+            return b[pos - n:pos - 1].decode()
+        for _ in range(struct.unpack_from(">I", cab, 0)[0]):
+            pos += 8
+            texto(), texto()
+            pos += 4
+            at = dict((texto(), texto()) for _ in range(struct.unpack_from(">I", b, pos - 4)[0]))
+            pos += 4
+            saida.append(1.0 if at.get("__JOIN_MODE") == "OPEN" else 0.0)
+        return saida
+    confere(notas() == [1.0], "Quick Play com a sala aberta: a sala esta na lista, com nota acima de 0")
     avisos = []
 
     class Tcp:   # o "handler" de cada jogador na lista da partida: so registra os avisos do gamemanager
@@ -202,7 +226,9 @@ def main() -> int:
     sim._sim(srv, sala)
     sim._sim(srv, sala)
     confere(sala.race_state == RS_RACING, "chega a Racing")
-    confere(gm._fechada(JOGO), "gamemanager ve a sala fechada (lista com __JOIN_MODE=CLOSED, joinGame -> gameFull)")
+    confere(gm._fechada(JOGO), "gamemanager ve a sala fechada (joinGame -> gameFull)")
+    confere(0.0 not in notas(), "Quick Play com a corrida andando: nenhuma sala de nota 0 na lista (queda de 28/12 21:12)")
+    confere(notas() == [], "e a lista vai vazia")
 
     print("4b) itens (passo 3): quem pede recebe a resposta; um dono por vez; o prazo devolve o item")
     ca, cb = sala.membros[0], sala.membros[1]
@@ -302,6 +328,71 @@ def main() -> int:
     r = {1: ("a", {"percentComplete": "0.4"}), 2: ("b", {"percentComplete": "0.9"}), 3: ("c", {"percentComplete": "1", "eventScore": "9"})}
     confere(simserver.fim_corrida.ordena(r) == [3, 2, 1], "quem nao terminou fica atras, por distancia")
 
+    print("4d) os dois chegam e nenhum jogo avisa (t527-cpu4): a corrida fecha mesmo assim (T-527)")
+
+    def anda(c, uid, prog, kart=None):
+        """uma posicao (0x2B com um KartNetState) do kart, com o progresso dado."""
+        k = bytearray(52)
+        struct.pack_into(">H", k, 0x0A, prog)
+        struct.pack_into(">I", k, 0x30, kart or uid)
+        with srv._trava:
+            sim(srv, c, False, monta(0x2B, uid, struct.pack(">IIBBH", 60, 60, 2, 0, 60) + struct.pack(">I", uid) + bytes(k)))
+
+    def tick():
+        srv.enviadas.clear()
+        sim._sim(srv, sala)
+
+    anda(ca, ua, 0xFFFF)
+    anda(cb, ub, 0xFFFF)
+    time.sleep(0.25)
+    tick()
+    confere(sala.race_state == RS_RACING, "o 0xFFFF velho da corrida anterior nao conta como chegada")
+    anda(ca, ua, 0x8000)
+    anda(cb, ub, 0xFFF0)
+    time.sleep(0.25)
+    tick()
+    confere(sala.race_state == RS_RACING and not srv.de_tipo(ca.addr, 0x2F), "correndo, ate o ultimo metro: nada")
+    anda(ca, ua, 0xFFFF, kart=ub)
+    anda(ca, ua, 0xFFFF)
+    anda(cb, ub, 0xFFFF)
+    tick()
+    confere(sala.race_state == RS_RACING, "acabou de chegar: da tempo ao aviso do proprio jogo")
+    time.sleep(0.25)
+    tick()
+    av, bv = srv.de_tipo(ca.addr, 0x2F), srv.de_tipo(cb.addr, 0x2F)
+    prazo = simserver._i32(struct.unpack(">Ii", av[0][2])[1] - bombd.server_time()) if av else 0
+    confere(len(av) == len(bv) == 1 and av[0][2] == bv[0][2] and struct.unpack_from(">I", av[0][2])[0] == 4 and 3000 < prazo <= 5000,
+            "o servidor avisa os dois, uma vez, com o fim daqui a 5 s (ninguem mais corre)")
+    confere(sala.race_state == simserver.RS_ESPERA_FIM, "a sala passa a esperar o fim")
+    recebe(ca, 0x16, parcial(ua, [linha(ua, 88.25)]), ua)
+    recebe(cb, 0x16, parcial(ub, [linha(ub, 89.0)]), ub)
+    tick()
+    confere(len(srv.de_tipo(ca.addr, 0x17)) == 1 and sala.race_state == simserver.RS_POS, "os resultados fecham a corrida")
+
+    def larga_de_novo():
+        sala.zera_fim()
+        sala.estado, sala.race_state = RACE_IN_PROGRESS, RS_RACING
+
+    larga_de_novo()
+    for c, u in ((ca, ua), (cb, ub)):
+        anda(c, u, 0x8000)
+    anda(ca, ua, 0xFFFF)
+    time.sleep(0.25)
+    tick()
+    av = srv.de_tipo(cb.addr, 0x2F)
+    prazo = simserver._i32(struct.unpack(">Ii", av[0][2])[1] - bombd.server_time()) if av else 0
+    confere(28000 < prazo <= 30000, "um ainda corre: 30 s depois do 1o a chegar, como no jogo")
+    sala.fim_em = time.monotonic() - 0.1 if av else 0.0
+    tick()
+    confere(sala.race_state == simserver.RS_POS, "ninguem manda resultado: o prazo do servidor fecha a corrida")
+    larga_de_novo()
+    anda(ca, ua, 0x8000)
+    recebe(cb, 0x2F, struct.pack(">I", ub), ub)
+    anda(ca, ua, 0xFFFF)
+    time.sleep(0.25)
+    tick()
+    confere(not srv.de_tipo(ca.addr, 0x2F) and not srv.de_tipo(cb.addr, 0x2F), "o jogo avisou: o servidor nao repete")
+
     print("5) todos saem: a sala fecha sozinha e a proxima entrada abre uma nova")
     for c in list(sala.membros):
         with srv._trava:
@@ -377,6 +468,16 @@ def main() -> int:
     confere(ordem.index(T_PLAYER_LEAVE) < len(ordem) - 1 - ordem[::-1].index(0x40), "PlayerLeave antes da lista nova")
     confere(cpu.reparte([(1, "x"), (2, "x")], 6) == [] and len(cpu.reparte([(i, f"j{i}") for i in range(5)], 6)) == 3,
             "apelido repetido nao recebe CPU; o total nunca passa de 8 karts")
+    um = [(1, "ana", "online_ai_0", "Hoardez")]
+    base = cpu.dados(um)
+    for v, quer in (("", "MID"), ("max", "MAX"), ("UBER", "UBER"), ("xx", "MID")):
+        os.environ["LBPK_CPU_NIVEL"] = v
+        confere(cpu.dados(um) == base.replace(simserver._str("MID"), simserver._str(quer)), f"nivel dos CPU '{v}' (T-528): perfil {quer}")
+    del os.environ["LBPK_CPU_NIVEL"]
+    os.environ["LBPK_PISTA"] = "510"
+    confere({simserver.pista_da_sala() for _ in range(20)} == {510}, "pista escolhida vale para a sala (T-528)")
+    del os.environ["LBPK_PISTA"]
+    confere(len({simserver.pista_da_sala() for _ in range(200)}) > 5, "sem escolha a pista e sorteada")
     del os.environ["LBPK_NUM_CPU"]
 
     print("6) servidor reiniciado (O-5c): o login de quem ja entrou volta do disco")

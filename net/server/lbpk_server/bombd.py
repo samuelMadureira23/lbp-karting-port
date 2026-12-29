@@ -444,14 +444,16 @@ class GameManagerHandler(_Handler):
     def _lista_de_jogos(self, t: Transacao) -> Transacao:
         ctx = self.ctx
         svc = ctx.servico(self.servico_nome)
-        jogos = self._partidas() if ctx.gameserver is not None else {}
+        # Sala fechada (ja largou) ou que nao e OPEN FICA FORA da lista. Ate a exp14 ela ia com __JOIN_MODE=CLOSED: a nota
+        # dela no MM_CONFIG dava 0, o jogo nao escolhia nenhuma e chamava um vtable nulo (NULL_CALL lr=0x001A9190, queda do
+        # anfitriao em 28/12 21:12, docs/ONLINE_MAPA.md §2.19). Lista vazia so da o aviso "matchmaking failed" (o4t).
+        todos = self._partidas() if ctx.gameserver is not None else {}
+        jogos = {n: j for n, j in todos.items() if not self._fechada(n) and dict(j["atributos"]).get("__JOIN_MODE") == "OPEN"}
         cab = (struct.pack(">II", len(jogos), 0) + self._s(ctx.cluster_uuid) + self._s(ctx.anuncia_para(self.client_address[0]))
                + self._s(str(svc["porta"])) + self._s(svc["uuid"]))
         lista = b""
         for nome, j in jogos.items():
             at = j["atributos"]
-            if self._fechada(nome):   # T-267 O-5b: correndo, a sala aparece fechada (a busca do jogo pede OPEN)
-                at = [(k, "CLOSED" if k == "__JOIN_MODE" else v) for k, v in at]
             lista += (struct.pack(">II", 0, 0) + self._s(nome) + self._s(j["dono"])
                       + struct.pack(">I", len(at))
                       + b"".join(self._s(k) + self._s(v) for k, v in at) + struct.pack(">I", 0))

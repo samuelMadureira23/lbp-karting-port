@@ -206,12 +206,38 @@ def desfazer(vals, st):
 
 
 CPUS = 6                               # T-527: o que foi provado com 2 jogadores; o servidor limita a 8 karts no total
+# T-528: pistas da sala (as votaveis do servidor), com o nome que o jogo mostra em ingles e em portugues do Brasil
+PISTAS = (
+    (510, "After the Wedding", "Depois do casamento"), (738, "Cakes on a Train", "Bolos num trem"),
+    (630, "Drum Smash", "Tambores rufadores"), (915, "Egg Kartin'", "Kart com ovos"),
+    (913, "Firebug Circuit", "Circuito incendiário"), (959, "Future Perfect", "Futuro perfeito"),
+    (612, "Garden Grip", "Jardim majestoso"), (705, "Huge Monster Rally", "Rally da Monstra Gigante"),
+    (579, "Huge Spaceship", "Espaçonave gigante"), (828, "The Infallible Breakfast Machine", "Eficaz máquina de café da manhã"),
+    (501, "King's Castle", "Castelo do rei"), (759, "Lost in Bass", "Perdido no baixo"),
+    (610, "Mine the Gap", "Cuidado onde pisa"), (903, "Night Rider", "Piloto noturno"),
+    (772, "RoboBun Test Chamber", "Câmara de testes do RoboBun"), (821, "Roots Of All Evil", "Raízes de todo o mal"),
+    (657, "Serpent's Shrine", "Templo da serpente"), (582, "Sugar Rush", "Barato do açúcar"),
+    (729, "Turtle Island", "Ilha da Tartaruga"), (708, "2.0 Bee Or Not 2.0 Bee", "Abelhudos"),
+    (624, "World's Fair in Love and War", "Feira mundial de amor e guerra"), (520, "Zeppelins Rule!", "Os Zepelins mandam!"))
+# nivel dos CPU (func_002FBFD8). Fora da tela ate uma prova mostrar que ele muda a corrida online
+NIVEIS = (("Fácil", "MIN"), ("Normal", "MID"), ("Difícil", "MAX"), ("Muito difícil", "UBER"))
+NIVEL_NA_TELA = False
 
 
-def ambiente_da_sala(nick, env, cpus=0):
+def pistas(vals):
+    """[(nome, id)] em ordem alfabetica, no idioma em que o jogo vai abrir (sem o texto dele, o jogo cai no ingles)."""
+    col = 2 if vals.get(("idioma", "jogo")) == "Português (Brasil)" else 1
+    return sorted(((p[col], p[0]) for p in PISTAS), key=lambda x: x[0].lower())
+
+
+def ambiente_da_sala(nick, env, cpus=0, pista=0, nivel=""):
     """Variaveis do jogo de quem cria: o servidor que ele abre herda e anuncia a sala. O jogo so procura o Python no PATH, e o
     instalador do python.org nao o poe la: vai na frente a pasta do Python que roda este launcher."""
     novo = {"LBPK_SALA_NOME": nick, "PATH": f"{Path(sys.executable).parent};{env.get('PATH', '')}"}
     if cpus:                                                   # sem CPU: as mesmas variaveis de sempre
         novo["LBPK_NUM_CPU"] = str(cpus)
+        if nivel:
+            novo["LBPK_CPU_NIVEL"] = nivel
+    if pista:                                                  # sem escolha o servidor sorteia, como sempre
+        novo["LBPK_PISTA"] = str(pista)
     return novo

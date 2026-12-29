@@ -14,6 +14,7 @@ import struct
 
 VAGAS, MAX_KARTS = 10, 8          # vagas do objeto; EventSettings.MaxPlayers
 PERFIL = "MID"                    # o perfil dos CPU da historia
+PERFIS = ("MIN", "MID", "MAX", "UBER")   # os do jogo, do mais facil ao mais dificil (func_002FBFD8; DATA/LUA/RACERPROFILES.LBIN)
 # Nomes do CAREER.XML (tabela <ai name=...>, que da kart e personagem); os da corrida da historia na Wedding.
 NOMES = ("Hoardsley", "Hoardelita", "Hoardonso", "Hoardez", "Botsworth", "Speedy-bot", "Sackalicious")
 
@@ -24,6 +25,12 @@ def quantos() -> int:
         return max(0, min(len(NOMES), int(os.environ.get("LBPK_NUM_CPU", "0") or 0)))
     except ValueError:
         return 0
+
+
+def perfil() -> str:
+    """LBPK_CPU_NIVEL (T-528): o nivel dos CPU; vazio ou desconhecido = o de sempre."""
+    p = os.environ.get("LBPK_CPU_NIVEL", "").strip().upper()
+    return p if p in PERFIS else PERFIL
 
 
 def apelido(info: bytes) -> str:
@@ -43,9 +50,9 @@ def reparte(donos: list, maximo: int) -> list[tuple]:
 
 
 def dados(lista: list[tuple]) -> bytes:
-    out = b""
+    out, nivel = b"", perfil()
     for _, dono, uid, nome in lista:
-        for t in (dono, uid, nome, PERFIL):
+        for t in (dono, uid, nome, nivel):
             b = t.encode("ascii", "replace") + b"\0"
             out += struct.pack(">I", len(b)) + b
     return out + bytes(16 * (VAGAS - len(lista)))

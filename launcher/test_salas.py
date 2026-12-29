@@ -160,6 +160,14 @@ class Ini(unittest.TestCase):
             self.assertEqual(salas.nick_ok(n), ok, n)
         self.assertTrue(salas.nick_ok(salas.nick_sugerido()))
 
+    def test_pistas_sao_as_do_servidor(self):
+        from lbpk_server import cpu, simserver
+        self.assertEqual({p[0] for p in salas.PISTAS}, set(simserver.PISTAS_VOTAVEIS))
+        self.assertEqual({n[1] for n in salas.NIVEIS}, set(cpu.PERFIS))
+        self.assertIn(("Sugar Rush", 582), salas.pistas({}))
+        self.assertIn(("Barato do açúcar", 582), salas.pistas({("idioma", "jogo"): "Português (Brasil)"}))
+        self.assertEqual(len(dict(salas.pistas({}))), 22)
+
     def test_textos_em_ingles(self):
         self.assertEqual([x for x in salas_ui.TEXTOS if x not in i18n.EN], [])
         situacoes = {salas.situacao(dict(estado=e, jogadores=j, maximo=8, rede=r), {"rede": 1})[0]
@@ -170,8 +178,10 @@ class Ini(unittest.TestCase):
 class Launcher(unittest.TestCase):
     def test_criar_leva_o_anuncio_e_jogar_nao(self):
         import launcher
-        for room, nome, cpus in ((("criar", "26.1.2.3", 0), "Ana", None), (("criar", "26.1.2.3", 6), "Ana", "6"),
-                                 (("entrar", "26.1.2.3", 0), None, None), (None, None, None)):
+        so = {"LBPK_NUM_CPU": "3", "LBPK_PISTA": "510", "LBPK_CPU_NIVEL": "MAX"}
+        for room, nome, extra in ((("criar", "26.1.2.3", {}), "Ana", {}), (("criar", "26.1.2.3", {"cpus": 6}), "Ana", {"LBPK_NUM_CPU": "6"}),
+                                  (("criar", "26.1.2.3", {"cpus": 3, "pista": 510, "nivel": "MAX"}), "Ana", so),
+                                  (("entrar", "26.1.2.3", {}), None, {}), (None, None, {})):
             env, aberto = {}, []
             me = SimpleNamespace(proc=None, busy=False, dirty=False, st={}, vals={salas.K_NICK: "Ana"},
                                  _room_settings=lambda r: True, _open_game=lambda cmd: aberto.append(cmd))
@@ -179,7 +189,7 @@ class Launcher(unittest.TestCase):
                     mock.patch.object(launcher.online_versao, "endereco", return_value=""):
                 launcher.Launcher.play_solo(me, room)
             self.assertEqual((env.get("LBPK_SALA_NOME"), len(aberto), me._room), (nome, 1, room))
-            self.assertEqual(env.get("LBPK_NUM_CPU"), cpus)      # T-527: so com a opcao marcada
+            self.assertEqual({k: env[k] for k in so if k in env}, extra)      # T-528: o que nao foi escolhido nao vai
             if nome:          # o servidor da sala roda com o Python deste launcher, mesmo fora do PATH
                 self.assertEqual(env["PATH"].split(";")[0], str(Path(sys.executable).parent))
 

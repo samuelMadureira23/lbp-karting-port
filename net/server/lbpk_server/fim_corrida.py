@@ -9,6 +9,7 @@ import re
 import struct
 
 T_CHEGOU, T_PARCIAL, T_FINAL, T_VOTO = 0x2F, 0x16, 0x17, 0x4D
+CHEGOU = 0xFFFF                      # progresso de quem terminou a corrida
 # O jogo fecha sempre com "></EventResult>" (func_002449D8: ">" e depois "</nome>"), nunca com "/>": no o5a-st3 o padrao antigo leu 0 linhas.
 _ELEM = re.compile(r"<EventResult\b[^<>]*(?:/>|>\s*</EventResult>)")
 _ATTR = re.compile(r'([A-Za-z]+)\s*=\s*"([^"<>]*)"')
@@ -20,6 +21,20 @@ def _texto(b: bytes, i: int) -> tuple[str, int]:
     if n > MAX_XML or i + 4 + n > len(b):
         raise struct.error(f"texto de {n} B")
     return b[i + 4:i + 4 + n].split(b"\0")[0].decode("ascii", "replace"), i + 4 + n
+
+
+def progresso(carga: bytes):
+    """Bloco 0x2B com os KartNetState (0x02, 52 B): (NameUid do kart, progresso 0..0xFFFF). O progresso (+0x0A) so chega a
+    CHEGOU quando o kart termina, no mesmo decimo de segundo do PlayerFinishedEvent (9 provas gravadas; T-527)."""
+    i = 8
+    while i + 8 <= len(carga):
+        tipo, ex, tam = struct.unpack_from(">BBH", carga, i)
+        tam |= ex << 16
+        if tam < 8 or i + tam > len(carga):
+            return
+        if tipo == 2 and tam == 60:
+            yield struct.unpack_from(">I", carga, i + 8 + 0x30)[0], struct.unpack_from(">H", carga, i + 8 + 0x0A)[0]
+        i += tam
 
 
 def le_parcial(carga: bytes) -> dict[int, tuple[str, dict]]:

@@ -180,10 +180,20 @@ class GanchosTests(Base):
         funcs["t353_17"] = ["t353_17_spu_func_000041F8"]                # T-509: a tarefa #17
         fim = "        if (ctx->gpr[3]._u32[0] == 0) { ctx->pc = 0x9968; g_spu_trampoline_fn = t353_20_spu_func_00009968%s; return; }\n"
         corpo = {"t353_20_spu_func_00008670" + s: fim % s for s in ("", "_z")}      # o fim da lista de malhas, onde o mapa entra (T-490)
+        funcs["t353_04"] += ["t353_04_spu_func_0000C130" + s for s in ("", "_z")]      # T-510: a Driveline mora na mesma imagem que uma das 3 da spline
+        p = "t353_02_spu_func_"                                              # T-520: a espera de semaforo da #2 (quem chama, entrada, laco e volta)
+        corpo |= {p + "00001000": f"        {p}00002000(ctx); spu_drain_call(ctx);\n",
+                  p + "00002000": f"        {{ ctx->pc = 0x2010; g_spu_trampoline_fn = {p}00002010; return; }}\n",
+                  p + "00002010": "        spu_wrch(ctx, MFC_Cmd, spu_il(208));\n"
+                                  f"        if (ctx->gpr[5]._u16[0] == 0) {{ ctx->pc = 0x2040; g_spu_trampoline_fn = {p}00002040; return; }}\n"
+                                  "        spu_wrch(ctx, MFC_Cmd, spu_il(180));\n        SPU_RET(ctx);\n",
+                  p + "00002040": "        ctx->gpr[7] = spu_rdch(ctx, SPU_RdEventStat);\n        spu_wrch(ctx, SPU_WrEventAck, ctx->gpr[7]);\n"
+                                  f"        {{ ctx->pc = 0x2010; g_spu_trampoline_fn = {p}00002010; return; }}\n"}
+        funcs["t353_02"] = [p + a for a in ("00001000", "00002000", "00002010", "00002040")]
         for t, fs in funcs.items():
             (rt / t).mkdir(parents=True)
             (rt / t / "spu_recomp.c").write_text('#include "spu_recomp.h"\n' + "".join("void %s(spu_context* ctx) {\n%s}\n" % (f, corpo.get(f, "")) for f in fs), encoding="utf-8")
-        (rt / "t353_register.c").write_text("".join('spu_t353_register(0x%sULL, 1, "%s");\n' % (fp, t) for t, (fp, _ea) in {**self.TAREFAS, "t353_20": ("ECC480370C889455", 0), "t353_17": ("E2E330D3C0C10035", 0)}.items()
+        (rt / "t353_register.c").write_text("".join('spu_t353_register(0x%sULL, 1, "%s");\n' % (fp, t) for t, (fp, _ea) in {**self.TAREFAS, "t353_20": ("ECC480370C889455", 0), "t353_17": ("E2E330D3C0C10035", 0), "t353_02": ("73B823DE4DB909BC", 0)}.items()
                                                     if t not in self.sem), encoding="utf-8")
 
     def roda(self, troca=None):
@@ -202,15 +212,23 @@ class GanchosTests(Base):
     def test_ganchos_entram_no_lift(self):
         self.roda()
         rt = self.P["tarefas"] / "lifted_rt"
-        self.assertEqual(self.cmds, ["lift_spu_tarefas.py", "ecc4_ganchos.py", "spline_ganchos.py", "mapa20_ganchos.py", "morph17_ganchos.py"])
+        self.assertEqual(self.cmds, ["lift_spu_tarefas.py", "ecc4_ganchos.py", "spline_ganchos.py", "mapa20_ganchos.py", "morph17_ganchos.py", "drive_ganchos.py", "sem_ganchos.py"])
         self.assertEqual(kit.tarefas_com_gancho(rt, "t432_morph_hook"), ["t353_17"])
         self.assertEqual(kit.tarefas_com_gancho(rt, "t432_spline_hook"), sorted(self.TAREFAS))
+        self.assertEqual(kit.tarefas_com_gancho(rt, "t510_drive_hook"), ["t353_04"])
+        c4 = (rt / "t353_04" / "spu_recomp.c").read_text(encoding="utf-8")
+        self.assertEqual(c4.count("if (t510_drive_hook(ctx, 0xC130u, t353_04_spu_func_0000C130"), 2)      # a comum e a copia _z
+        self.assertEqual(kit.tarefas_com_gancho(rt, "t520_nota"), ["t353_02"])
+        c2 = (rt / "t353_02" / "spu_recomp.c").read_text(encoding="utf-8")
+        self.assertEqual([c2.count("t520_nota(ctx, %d);" % i) for i in range(3)], [1, 1, 1])      # comeco, mais uma volta e saida
         for f in ("t411_ecc4_cull_hook", "t432_mapa_inicio", "t432_mapa_desvia", "t432_mapa_confere"):
             self.assertEqual(kit.tarefas_com_gancho(rt, f), ["t353_20"])
         c = (rt / "t353_20" / "spu_recomp.c").read_text(encoding="utf-8")
         self.assertEqual(c.count("if (t432_mapa_desvia(ctx) || ctx->gpr[3]._u32[0] == 0) { ctx->pc = 0x9968;"), 2)     # a comum e a AVX-512
         self.roda()                                                    # montar de novo nao poe duas vezes
         self.assertEqual((rt / "t353_20" / "spu_recomp.c").read_text(encoding="utf-8"), c)
+        self.assertEqual((rt / "t353_04" / "spu_recomp.c").read_text(encoding="utf-8"), c4)
+        self.assertEqual((rt / "t353_02" / "spu_recomp.c").read_text(encoding="utf-8"), c2)
         for t, (_fp, ea) in self.TAREFAS.items():
             self.assertIn("if (t432_spline_hook(ctx, 0x%X, " % ea, (rt / t / "spu_recomp.c").read_text(encoding="utf-8"))
 
@@ -242,10 +260,28 @@ class GanchosTests(Base):
         with self.assertRaisesRegex(kit.MontarError, "morph17_ganchos.py"):
             self.roda()
 
+    def test_driveline_sem_script_ou_sem_efeito_para(self):
+        """T-510: a chave SPU_DRIVE_NATIVE sem o gancho nao faz nada, e o exe compila igual."""
+        with self.assertRaisesRegex(kit.MontarError, "t510_drive_hook entrou em 0 de 1"):
+            self.roda({"drive_ganchos.py": lambda: None})
+        (self.root / "tools" / "t511" / "drive_ganchos.py").unlink()
+        with self.assertRaisesRegex(kit.MontarError, "drive_ganchos.py"):
+            self.roda()
+
+    def test_medidor_do_semaforo_sem_script_ou_sem_efeito_para(self):
+        """T-520: o medidor nao muda o jogo, mas sem ele o lift de quem baixa difere do exe que passou no portao (exp15)."""
+        with self.assertRaisesRegex(kit.MontarError, "t520_nota entrou em 0 de 1"):
+            self.roda({"sem_ganchos.py": lambda: None})
+        (self.root / "tools" / "t520" / "sem_ganchos.py").unlink()
+        with self.assertRaisesRegex(kit.MontarError, "sem_ganchos.py"):
+            self.roda()
+
     def test_sdk_antigo_nao_pede_o_gancho_novo(self):
-        (self.P["sdk"] / "runtime" / "spu" / "native" / "spline_search.c").unlink()
-        self.roda()
-        self.assertNotIn("spline_ganchos.py", self.cmds)
+        for nativa, script in (("spline_search.c", "spline_ganchos.py"), ("drive_hook.c", "drive_ganchos.py"), ("semaforo_conta.c", "sem_ganchos.py")):      # a exp14 nao tem as duas ultimas
+            (self.P["sdk"] / "runtime" / "spu" / "native" / nativa).unlink()
+            self.cmds.clear()
+            self.roda()
+            self.assertNotIn(script, self.cmds)
 
     def test_script_de_gancho_novo_refaz_o_lift_das_tarefas(self):
         a = kit._carimbo("spu_tarefas", "sha", self.root), kit._carimbo("spu", "sha", self.root)

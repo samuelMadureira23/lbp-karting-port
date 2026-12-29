@@ -1415,10 +1415,10 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         w.geometry(f"+{max(0, x)}+{y}")
         w.deiconify()
 
-    def play_room(self, action, ip, nick, cpus=0):
+    def play_room(self, action, ip, nick, opcoes=None):
         self.opt_vars[salas.K_NICK].set(nick)
         self.show_home()
-        self.play_solo((action, ip, cpus))
+        self.play_solo((action, ip, opcoes or {}))
 
     def _room_settings(self, room):
         """Põe no ini a sala escolhida; no JOGAR do menu, devolve o que havia antes dela. False = não salvou."""
@@ -1437,7 +1437,7 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         return self.save_all()
 
     def play_solo(self, room=None):
-        """JOGAR; com room = ("criar" | "entrar", IP, karts do computador), abre pela sala do ONLINE."""
+        """JOGAR; com room = ("criar" | "entrar", IP, opções da sala), abre pela sala do ONLINE."""
         if self.proc is not None and self.proc.poll() is None:
             self.play_msg.configure(text=t("O jogo já está aberto (ou esperando a vaga)."))
             return
@@ -1454,7 +1454,7 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
             self.play_msg.configure(text=t("Não achei o exe do jogo. Clique em PREPARAR O JOGO."))
             return
         if room and room[0] == "criar":
-            cmd[1].update(salas.ambiente_da_sala(self.vals[salas.K_NICK], cmd[1], room[2]))
+            cmd[1].update(salas.ambiente_da_sala(self.vals[salas.K_NICK], cmd[1], **room[2]))
         # T-467: quem entra na partida de um amigo confere antes se a versao dele combina (fora da janela: ate 2 s)
         addr = online_versao.endereco(self.vals)
         if addr:

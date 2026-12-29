@@ -454,6 +454,8 @@ GANCHOS = (
     ("spline_search.c", "tools/semrpcs3b/t432/spline_ganchos.py", {"t432_spline_hook": 3}),
     ("ecc4_mapa.c", "tools/semrpcs3b/t432/mapa20_ganchos.py", {"t432_mapa_inicio": 1, "t432_mapa_desvia": 1, "t432_mapa_confere": 1}),
     ("morph17.c", "tools/semrpcs3b/t432/morph17_ganchos.py", {"t432_morph_hook": 1}),
+    ("drive_hook.c", "tools/t511/drive_ganchos.py", {"t510_drive_hook": 1}),      # T-510: só com SPU_DRIVE_NATIVE=1 (desligada por padrão)
+    ("semaforo_conta.c", "tools/t520/sem_ganchos.py", {"t520_nota": 1}),      # T-520: medidor, só com SPU_SEM_CONTA=1; vai para o lift ficar igual ao do exe do portão
 )
 
 

@@ -2,6 +2,40 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp15 (experimental)
+
+**EN**
+- After updating, press PREPARE again: the launcher rebuilds the game on your PC. Your save and settings are kept.
+- **Online: two bugs fixed.** Both showed up in v0.1.1-exp14.
+  - Sometimes the race did not end, even after everyone had finished. Now the player who created the room closes the race.
+  - If you left the race and pressed **Quick Play** while the other player was still in it, your game closed. Now the game only says it found no match: wait for the other player to leave and try again.
+  - Only the player who **creates** the room needs the new version for these fixes to work. Even so, please update both.
+- **Create room** now lets you pick the **track** for the first race and how many **computer karts** join, from 0 to 6. After the first race, the track comes from the vote.
+- **Dark roads:** fixed. On some tracks, such as Turtle Island, Sky Loops and Sugar Rush, the ground was much darker than on PS3.
+- In the F3 menu, the frame limit is now called **Frames per second** and offers 30 or 60, as in the launcher. The performance graph follows the limit you chose.
+- The game no longer waits forever when it runs out of room to prepare an image. We only saw that freeze in one of our own tests, with settings players do not use.
+- If the ground on any track still looks dark, too bright or has the wrong texture, please tell us which track it was.
+- Known issue: on Turtle Island, the water still shows grey patches with stepped edges.
+- Known issue: in one of our 40 track openings, the ground showed thin coloured stripes for about 3 seconds during the start countdown, and then went back to normal.
+- Known issue: on the very first game after PREPARE, the screen can freeze for 1 to 3 seconds in two loading moments (entering the Pod and the track intro).
+- Known issue: if a track uses an effect that PREPARE has not built yet, the screen can stop for 1 to 3 seconds the first time it appears. After that it is saved. Earlier versions already did this.
+
+**PT**
+- Depois de atualizar, aperte PREPARAR de novo: o launcher monta o jogo outra vez no seu PC. O save e os ajustes ficam.
+- **Online: dois erros consertados.** Os dois apareceram na v0.1.1-exp14.
+  - Às vezes a corrida não acabava, mesmo com todo mundo na chegada. Agora quem criou a sala encerra a corrida.
+  - Se você saísse da corrida e apertasse **Quick Play** com o outro jogador ainda nela, o seu jogo fechava. Agora o jogo só avisa que não achou partida: espere o outro sair e tente de novo.
+  - Só quem **cria** a sala precisa da versão nova para esses consertos valerem. Mesmo assim, atualizem os dois.
+- **Criar sala** agora deixa escolher a **pista** da primeira corrida e quantos **karts do computador** entram, de 0 a 6. Depois da primeira corrida, a pista sai da votação.
+- **Estradas escuras:** consertado. Em algumas pistas, como Turtle Island, Sky Loops e Sugar Rush, o chão saía bem mais escuro do que no PS3.
+- No menu F3, o limite de quadros agora se chama **Quadros por segundo** e oferece 30 ou 60, igual ao launcher. O gráfico de desempenho segue o limite que você escolheu.
+- O jogo não espera mais para sempre se faltar espaço para preparar uma imagem. Só vimos essa trava num teste nosso, com ajustes diferentes dos do jogador.
+- Se o chão de alguma pista ainda parecer escuro, claro demais ou com a textura errada, avise dizendo a pista.
+- Problema conhecido: na Turtle Island, a água ainda mostra manchas cinza com degraus.
+- Problema conhecido: em uma das nossas 40 aberturas de pista, o chão mostrou riscos coloridos finos por uns 3 segundos, na contagem da largada, e depois voltou ao normal.
+- Problema conhecido: na primeira partida depois do PREPARAR, a tela pode congelar de 1 a 3 segundos em dois momentos de carga (a entrada no Pod e a apresentação da pista).
+- Problema conhecido: se uma pista usar um efeito que o PREPARAR ainda não deixou pronto, a tela pode parar de 1 a 3 segundos na primeira vez que ele aparece. Depois ele fica guardado. As versões anteriores já faziam isso.
+
 ## v0.1.1-exp14 (experimental)
 
 **EN**

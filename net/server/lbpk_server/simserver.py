@@ -91,6 +91,7 @@ RS_COUNTDOWN, RS_LOADING, RS_RACING, RS_ESPERA_FIM, RS_POS, RS_NIS = 1, 2, 3, 4,
 # Fim da corrida (passo 3): segundos de espera pelos outros depois do 1o a chegar (30 na tela + 5 para o resultado viajar),
 # tempo da tela de resultado/votacao, e quanto esperar a volta a sala antes de mandar a ordem explicita (mUpdateReason 6).
 FIM_ESPERA_S = float(os.environ.get("LBPK_FIM_ESPERA_S", "35"))
+AVISO_FALTA_S = float(os.environ.get("LBPK_AVISO_FALTA_S", "2"))   # chegada sem PlayerFinishedEvent por N s: o servidor avisa (0 = nao)
 POS_CORRIDA_S = float(os.environ.get("LBPK_POS_CORRIDA_S", "45"))
 VOLTA_FORCA_S = float(os.environ.get("LBPK_VOLTA_FORCA_S", "12"))
 TESTE_FIM_S = float(os.environ.get("LBPK_TESTE_FIM_S", "0"))   # so teste: fecha a corrida N s depois da largada
@@ -209,6 +210,8 @@ class Sala:
     def zera_fim(self) -> None:
         self.resultados: dict = {}              # ownerUID -> (elemento XML, atributos)
         self.enviou: set = set()                # addr de quem ja mandou o resultado
+        self.andou: set = set()                 # karts vistos correndo nesta corrida (o 0xFFFF velho da anterior nao conta)
+        self.chegou: dict[int, float] = {}      # NameUid do kart -> monotonic da chegada, pelo progresso na posicao
         self.fim_em = 0.0                       # monotonic: fim do passo atual (espera dos outros / tela de resultado)
         self.t_fim = self.t_pos = 0             # os mesmos instantes na hora do servidor, para o SpectatorInfo
 
@@ -344,6 +347,7 @@ class SimServer:
                 sala.fim_em = agora + 15.0
                 sala.t_fim = _i32(bombd.server_time() + 10000)
                 self._race(srv, sala, RS_ESPERA_FIM)
+            self._aviso_que_faltou(srv, sala, agora)
             todos = bool(sala.enviou) and all(c.addr in sala.enviou for c in sala.membros)
             if not todos and not (sala.race_state == RS_ESPERA_FIM and agora >= sala.fim_em):
                 return
@@ -378,6 +382,36 @@ class SimServer:
             sala.zera_fim()
             sala.volta_ate = agora + VOLTA_FORCA_S
             self._muda(srv, sala, WAITING_MIN)
+
+    def _aviso_que_faltou(self, srv, sala: Sala, agora: float) -> None:
+        """O PlayerFinishedEvent so sai do jogo que ainda corre E ve outro kart chegar (func_005EF610). Se os humanos chegam sem
+        que um veja o outro, ninguem avisa e a corrida nunca acaba (t527-cpu4). Aqui o servidor avisa, com a regra do jogo:
+        30 s depois do 1o kart. O jogo so guarda a hora, venha de quem vier (func_005F8E34)."""
+        if sala.race_state != RS_RACING or not AVISO_FALTA_S or not sala.chegou:
+            return
+        primeiro = min(sala.chegou.values())
+        if agora < primeiro + AVISO_FALTA_S:
+            return
+        falta = max(5.0, primeiro + 30.0 - agora)
+        if all(u in sala.chegou for u in [*(sala.uid.get(c.addr) for c in sala.membros), *sala.dono_cpu]):
+            falta = 5.0                         # ninguem mais corre
+        log.warning("sala %s: %d kart(s) chegaram e nenhum jogo avisou; o servidor avisa, fim em %.0f s", sala.nome,
+                    len(sala.chegou), falta)
+        sala.t_fim = _i32(bombd.server_time() + int(falta * 1000))
+        for d in sala.membros:
+            self._manda(srv, d, monta(fim_corrida.T_CHEGOU, SIM_UID, struct.pack(">Ii", 4, sala.t_fim)))
+        sala.fim_em = agora + falta + 5.0
+        self._race(srv, sala, RS_ESPERA_FIM)
+
+    def _olha_chegada(self, sala: Sala, c, rem: int, carga: bytes) -> None:
+        for uid, prog in fim_corrida.progresso(carga):
+            if uid != rem and sala.dono_cpu.get(uid) != c.addr:
+                continue                        # so o dono fala pelo kart
+            if prog != fim_corrida.CHEGOU:
+                sala.andou.add(uid)
+            elif uid in sala.andou and uid not in sala.chegou:
+                sala.chegou[uid] = time.monotonic()
+                log.info("sala %s: %08x terminou (progresso na posicao)", sala.nome, uid)
 
     def _volta(self, srv, sala: Sala) -> None:
         """Quem nao voltou sozinho a sala no prazo recebe a ordem (as regras da corrida com mUpdateReason = 6), uma vez."""
@@ -664,6 +698,8 @@ class SimServer:
         elif tipo == T_UNREL:
             if self._pos:
                 self._pos.write(f"{time.perf_counter() * 1000:.1f}\t{bombd.server_time()}\t{rem:08x}\t{carga.hex()}\n")
+            if sala.race_state in (RS_RACING, RS_ESPERA_FIM):
+                self._olha_chegada(sala, c, rem, carga)
             for d in self._outros(sala, c):
                 srv.envia_jogo_nc(d, bruto, remetente=0xFE, destino=DESTINO_NC)
         elif tipo in (T_SYNC_C, T_SYNC_U, T_SYNC_R):

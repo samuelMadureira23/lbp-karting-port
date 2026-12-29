@@ -16,7 +16,9 @@ B_ENTRAR, B_ENTRAR_IP, B_FECHAR = "Entrar na sala", "Entrar", "Fechar"
 COLUNAS = (("nome", "Anfitrião", 170), ("jogadores", "Jogadores", 90), ("versao", "Versão", 120), ("situacao", "Situação", 170))
 D_CRIAR = "Seu PC vira o anfitrião e a sala aparece na lista dos seus amigos. Se o Windows perguntar pelo Python, permita também em redes públicas."
 B_CPU = "Karts do computador"
-D_CPU = "Até 6, para completar 8 karts. A corrida fecha 30 segundos depois do primeiro kart a chegar, mesmo se for do computador."
+D_CPU = "A corrida fecha 30 segundos depois do primeiro kart a chegar, mesmo se for do computador."
+B_PISTA, SORTEADA, NENHUM, B_NIVEL = "Pista", "Sorteada", "Nenhum", "Nível"
+D_PISTA = "Vale para a primeira corrida. As seguintes saem da votação no fim de cada corrida."
 D_SEM_SERVIDOR = "Este pacote não inclui o servidor para hospedar partidas."
 D_SEM_RADMIN = "Para criar sala, ligue o Radmin VPN e abra esta janela de novo."
 D_IP = "Só se a sala não aparecer na lista: digite o IP de quem criou a sala."
@@ -29,14 +31,15 @@ IP_RUIM = "Use um IP da rede local ou do Radmin."
 NO_JOGO = "No jogo: computador do pod > Community > Quick Play. Entrem juntos: a corrida larga 15 segundos depois que os dois estiverem prontos."
 SITUACOES = ("Aberta", "Abrindo", "Já largou", "Cheia", "Outra versão: atualizem")
 TEXTOS = (TITULO, RADMIN, SEM_REDE, APELIDO, NICK_RUIM, NICK_IGUAL, B_PROCURAR, B_CRIAR, B_IP, B_ENTRAR, B_ENTRAR_IP,
-          B_FECHAR, D_CRIAR, B_CPU, D_CPU, D_SEM_SERVIDOR, D_SEM_RADMIN, D_IP, PROCURANDO, NENHUMA, ESCOLHA, LARGOU, CHEIA, IP_RUIM, NO_JOGO,
+          B_FECHAR, D_CRIAR, B_CPU, D_CPU, B_PISTA, SORTEADA, NENHUM, D_PISTA, B_NIVEL, *(n[0] for n in salas.NIVEIS), D_SEM_SERVIDOR, D_SEM_RADMIN, D_IP, PROCURANDO, NENHUMA, ESCOLHA, LARGOU, CHEIA, IP_RUIM, NO_JOGO,
           *(c[1] for c in COLUNAS), *SITUACOES)
 RELER_MS = 500
 ESPERA_VAZIA = 6                       # leituras antes de dizer que nao ha sala (3 s)
 
 
 class JanelaOnline(tk.Toplevel):
-    """`jogar(acao, ip, nick, cpus)` abre o jogo; acao = 'criar' ou 'entrar'."""
+    """`jogar(acao, ip, nick, opcoes)` abre o jogo; acao = 'criar' ou 'entrar'; opcoes = o que foi escolhido no Criar sala
+    (cpus, pista, nivel: os nomes de salas.ambiente_da_sala)."""
 
     def __init__(self, app, t, S, jogar, busca=None, ips=None):
         super().__init__(app)
@@ -105,16 +108,28 @@ class JanelaOnline(tk.Toplevel):
         d = texto(linha, D_SEM_SERVIDOR if not pode else D_CRIAR if self.ip_sala else D_SEM_RADMIN)
         d.configure(wraplength=S(420))
         d.pack(side="left", fill="x", expand=True)
-        linha = tk.Frame(self, bg=app.BG)
-        linha.pack(fill="x", padx=pad, pady=(S(6), 0))
-        self.cpu = tk.BooleanVar(self, value=False)                # sempre desligado ao abrir a janela
-        self.cpu_ck = ttk.Checkbutton(linha, text=t(B_CPU), variable=self.cpu)
-        self.cpu_ck.pack(side="left", anchor="n")
-        if not (pode and self.ip_sala):
-            self.cpu_ck.state(["disabled"])
-        d = texto(linha, D_CPU, fonte=("Segoe UI", 9))
-        d.configure(wraplength=S(400))
-        d.pack(side="left", fill="x", expand=True, padx=(S(10), 0))
+        grade = tk.Frame(self, bg=app.BG)
+        grade.pack(fill="x", padx=pad, pady=(S(6), 0))
+        grade.columnconfigure(2, weight=1)
+
+        def escolha(rotulo, itens, largura, dica=""):
+            """Lista de escolha; a primeira e a de sempre, e volta a ela toda vez que a janela abre. itens = [(texto, valor)]."""
+            n = grade.grid_size()[1]
+            texto(grade, rotulo, app.FG).grid(row=n, column=0, sticky="w", pady=S(3))
+            cb = ttk.Combobox(grade, values=[i[0] for i in itens], state="readonly" if pode and self.ip_sala else "disabled", width=largura)
+            cb.current(0)
+            cb.valor = lambda: itens[cb.current()][1]
+            cb.grid(row=n, column=1, sticky="w", padx=S(10), pady=S(3))
+            d = texto(grade, dica, fonte=("Segoe UI", 9))
+            d.configure(wraplength=S(225))
+            d.grid(row=n, column=2, sticky="ew")
+            return cb
+
+        self.pista_cb = escolha(B_PISTA, [(t(SORTEADA), 0), *salas.pistas(app.vals)], 30, D_PISTA)
+        self.cpu_cb = escolha(B_CPU, [(t(NENHUM), 0), *((str(n), n) for n in range(1, salas.CPUS + 1))], 9, D_CPU)
+        # "Normal" primeiro: e o de sempre
+        niveis = sorted(((t(n), v if v != "MID" else "") for n, v in salas.NIVEIS), key=lambda x: x[1] != "")
+        self.nivel_cb = escolha(B_NIVEL, niveis, 14) if salas.NIVEL_NA_TELA else None
 
         titulo(B_IP)
         linha = tk.Frame(self, bg=app.BG)
@@ -197,11 +212,11 @@ class JanelaOnline(tk.Toplevel):
             return ""
         return nick
 
-    def vai(self, acao, ip, dono="", cpus=0):
+    def vai(self, acao, ip, dono="", opcoes=None):
         nick = self.apelido(dono)
         if nick:
             self.fechar()
-            self.jogar(acao, ip, nick, cpus)
+            self.jogar(acao, ip, nick, opcoes or {})
 
     def entrar_sala(self):
         s = self.escolhida()
@@ -217,7 +232,8 @@ class JanelaOnline(tk.Toplevel):
 
     def criar(self):
         if self.ip_sala:
-            self.vai("criar", self.ip_sala, cpus=salas.CPUS if self.cpu.get() else 0)
+            todas = {"cpus": self.cpu_cb.valor(), "pista": self.pista_cb.valor(), "nivel": self.nivel_cb.valor() if self.nivel_cb else ""}
+            self.vai("criar", self.ip_sala, opcoes={k: v for k, v in todas.items() if v})
 
     def fechar(self):
         self.busca.stop()
