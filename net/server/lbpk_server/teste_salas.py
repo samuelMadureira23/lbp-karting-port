@@ -234,8 +234,8 @@ def testa_entrada_cedo() -> None:
         hospeda()
         r = [pede(bia, 0), pede(bia, 5, "lbpk_pod"), pede(bia, 10)]
         confere(r == ["gameNotFound", "gameNotFound", "entra"], f"amigo DEPOIS: recusado ao chegar, entra no 3o pedido, aos 10 s {r}")
-        r = [pede(conecta("bia"), 100), pede(bia, 100)]
-        confere(r == ["gameNotFound", "entra"], f"quem cai e volta (conexao nova) conta de novo; a conexao velha nao {r}")
+        r = [pede(conecta("bia"), 15), pede(bia, 15)]
+        confere(r == ["gameNotFound", "entra"], f"quem cai e volta (conexao nova) conta de novo; a que segue pedindo nao {r}")
         del bia._partidas()["lbpk_ana"]
         caio = conecta("caio")
         r = [pede(caio, 200), pede(caio, 205, "lbpk_pod")]
@@ -243,6 +243,18 @@ def testa_entrada_cedo() -> None:
         r.append(pede(caio, 210))
         confere(r == ["gameNotFound", "gameNotFound", "entra"], f"amigo ANTES (t529-jog4): o tempo ja esperado vale, sem atraso a mais {r}")
         confere(pede(conecta("ana"), 300) == "entra", "o dono do pod nao espera")
+        # T-532: espera no pod, corre uma fase sozinho, o anfitriao abre o pod, volta; o 1o pedido da volta sai com a tela Loading ainda na frente
+        for nome, certo_primeiro, quer in (("davi", True, ["gameNotFound"] * 4 + ["entra"]), ("dora", False, ["gameNotFound"] * 3 + ["entra"])):
+            bia._partidas().pop("lbpk_ana", None)
+            davi, base = conecta(nome), 500 if certo_primeiro else 700
+            r = [pede(davi, base + 5 * i, ("lbpk_ana", "lbpk_pod")[i % 2]) for i in range(4 if certo_primeiro else 3)]
+            hospeda()
+            salas = ("lbpk_ana", "lbpk_pod") if certo_primeiro else ("lbpk_pod", "lbpk_ana")
+            v = [pede(davi, base + 100 + 5 * i, salas[i % 2]) for i in range(len(quer))]
+            confere(set(r) == {"gameNotFound"} and v == quer, f"T-532: correu sozinho e voltou ({'nome certo' if certo_primeiro else 'lbpk_pod'} primeiro): espera de novo {v}")
+        fabio = conecta("fabio")
+        r = [pede(fabio, 900), pede(fabio, 911.9)]
+        confere(r == ["gameNotFound", "entra"], f"T-532: um pedido perdido no meio (11,9 s) nao zera o relogio {r}")
         bia._partidas()["lbpk_lan_1"] = {"dono": "", "jogadores": [], "atributos": [("__MAX_PLAYERS", "8")]}
         qp = conecta("dino")
         confere(pede(qp, 400, "lbpk_lan_1") == "entra" and not getattr(qp, "_pod_desde", None), "Quick Play: entra no 1o pedido, sem relogio")

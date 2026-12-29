@@ -375,6 +375,12 @@ MM_CONFIG = (
 # ainda esta sumindo e o jogo nao abre outra). Ate a sala valer para ele passam POD_ESPERA_S desde o 1o pedido da conexao; o jogo repete de
 # 5 em 5 s, alternando lbpk_<dono> e lbpk_pod, entao o pedido que vale e o 3o, aos 10 s: qualquer valor entre 5 e 10 da no mesmo.
 POD_ESPERA_S = 8.0
+# T-532: quem sai do pod para uma fase para de pedir; a volta e outra chegada, com outra tela Loading, e o relogio recomeca. No pod o jogo pede de
+# 5 em 5 s: 12 s = dois pedidos seguidos que faltaram, mais 2 s de folga. Um engasgo menor nao conta; se contar a toa, custa mais 10 s de espera.
+POD_SUMIU_S = 12.0
+# Na volta o 1o pedido sai quando a carga do pod COMECA (t532-ens2: 5 s antes de o pod aparecer), e nao quando acaba, como no boot. Mais 5 s: a sala
+# vale no pedido dos 15 s (lbpk_pod primeiro) ou dos 20 s, ou seja, 10 a 15 s depois do pod, a mesma folga do boot.
+POD_VOLTA_S = POD_ESPERA_S + 5.0
 
 
 def e_pod(partida: dict) -> bool:
@@ -494,13 +500,16 @@ class GameManagerHandler(_Handler):
         return len(p.get("jogadores") or []) >= (int(vagas) if vagas.isdigit() else 8)
 
     def _cedo_demais(self, jogo: str) -> bool:
-        """O convidado acabou de chegar ao pod dele? So vale para sala de pod; o relogio e por conexao (quem cai e volta conta de novo)."""
+        """O convidado acabou de chegar ao pod dele? So vale para sala de pod; o relogio e por conexao (quem cai e volta conta de novo) e recomeca depois de POD_SUMIU_S sem pedido (foi jogar)."""
         p = self._partidas().get(jogo)
         if p is not None and not e_pod(p):
             return False
         agora = time.monotonic()
+        if agora - getattr(self, "_pod_visto", agora) > POD_SUMIU_S:
+            self._pod_desde, self._pod_espera = None, POD_VOLTA_S
+        self._pod_visto = agora
         self._pod_desde = getattr(self, "_pod_desde", None) or agora      # conta tambem o pedido feito antes de o pod existir
-        falta = POD_ESPERA_S - (agora - self._pod_desde)
+        falta = getattr(self, "_pod_espera", POD_ESPERA_S) - (agora - self._pod_desde)
         if p is None or falta <= 0 or (self.sessao and p["dono"] == self.sessao.username):
             return False
         log.info("reserva em %s cedo demais (faltam %.1f s): gameNotFound, o jogo pede de novo", jogo, falta)

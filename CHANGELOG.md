@@ -2,6 +2,22 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp17 (experimental)
+
+**EN**
+- **Online, the same pod:** if your friend raced a level on their own while waiting for you and then went back to the pod, they got stuck and never joined you. This is fixed.
+  - Whoever creates the room needs this version, because the fix runs on that PC. It is best if you both update.
+  - We tested it on a single PC, with two copies of the game open, once in each case: the friend who raced alone and came back, and the friend who joined after you. We have not tried it on two PCs yet: please tell us how it went.
+- If you already play v0.1.1-exp16, you do not need to press PREPARE again. Coming from an older version, press PREPARE: the launcher rebuilds the game on your PC. Your save and settings are kept.
+- Nothing else changes from v0.1.1-exp16, and its known issues are still there. **Do not use Replay after a group race:** it freezes both games. Use **Return to Pod** and pick the level again.
+
+**PT**
+- **Online, no mesmo pod:** se o amigo corria uma fase sozinho enquanto esperava você e depois voltava ao pod, ele ficava preso e não entrava no seu. Consertado.
+  - Quem cria a sala precisa desta versão, porque o conserto roda no PC dele. O melhor é os dois atualizarem.
+  - Testamos em um PC só, com dois jogos abertos, uma vez de cada jeito: o amigo que correu sozinho e voltou, e o amigo que entrou depois. Em dois PCs ainda não testamos: conte como foi.
+- Se você já joga a v0.1.1-exp16, não precisa apertar PREPARAR de novo. Se vem de uma versão mais antiga, aperte PREPARAR: o launcher monta o jogo outra vez no seu PC. O save e os ajustes ficam.
+- O resto é igual à v0.1.1-exp16, com os mesmos problemas conhecidos. **Não use o Replay no fim da corrida em grupo:** ele trava os dois jogos. Use **Return to Pod** e escolha a fase de novo.
+
 ## v0.1.1-exp16 (experimental)
 
 **EN**
