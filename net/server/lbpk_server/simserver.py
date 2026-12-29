@@ -72,6 +72,8 @@ T_PLAYER_LEAVE = 0x3F          # PlayerLeave: i32 LeaveReason (0 Generic) + nome
 # T-267 O-5b: espera maxima (s) por todos num passo da largada (DownloadTracksComplete, ReadyForNisStart,
 # ReadyForEventStart); depois segue com quem respondeu, para um jogador travado nao segurar a sala inteira.
 ESPERA_MAX_S = float(os.environ.get("LBPK_ESPERA_MAX_S", "60"))
+# T-529: na corrida que veio de um pod nao ha esse prazo. A fase da historia tem conversa antes da largada: com 60 s a largada caiu no meio
+# dela e as duas telas ficaram brancas (t529-fase4). Quem fecha o jogo ou perde a rede sai da sala sozinho (INATIVO_S, gameserver.py).
 RACER_PENDING, RACER = 3, 4      # PlayerJoinStatus (Pending 0, SpectatorPending 1, Spectator 2)
 # T-267 o5zk: sem o proprio PlayerInfo de volta o cliente da sala Competitive corre como espectador; LBPK_ECO_INFO=0 volta
 # ao comportamento antigo (repassar so aos outros).
@@ -81,6 +83,7 @@ ECO_INFO = os.environ.get("LBPK_ECO_INFO", "1") != "0"
 # >= 5 ignorado. O RacerPending=3 do Bombd deixava o cliente em Pending (0) e ele largava como espectador.
 INFO_OP = int(os.environ.get("LBPK_INFO_OP", "2"))
 T_EVENT_SETTINGS, T_READY, T_DL_OK, T_NIS_PRONTO, T_NIS, T_EVENT_PRONTO, T_EVENT_START = 0x1F, 0x25, 0x37, 0x39, 0x3A, 0x14, 0x15
+T_RECOMECA = 0x42       # EVENT_RESTART: o lider do pod escolheu Replay (func_0063D99C); quem recebe recarrega (func_0063C6CC)
 
 # Sala Competitive do Karting (o gameroom do Quick Play). ObjectType = StringHashU32 do NET_OBJECT_* (spec Bombd).
 OBJ_VOTE, OBJ_GAMEROOM, OBJ_SPECT, OBJ_AI, OBJ_GRID, OBJ_RACE = (0xEF3B09CF, 0x894B7010, 0xD833C0A6, 0x22791C1F,
@@ -93,9 +96,11 @@ RS_COUNTDOWN, RS_LOADING, RS_RACING, RS_ESPERA_FIM, RS_POS, RS_NIS = 1, 2, 3, 4,
 FIM_ESPERA_S = float(os.environ.get("LBPK_FIM_ESPERA_S", "35"))
 AVISO_FALTA_S = float(os.environ.get("LBPK_AVISO_FALTA_S", "2"))   # chegada sem PlayerFinishedEvent por N s: o servidor avisa (0 = nao)
 POS_CORRIDA_S = float(os.environ.get("LBPK_POS_CORRIDA_S", "45"))
+# T-529: depois da corrida da historia em grupo quem decide e o lider (Next, Replay ou sair): sem votacao, sem sorteio e sem ordem de voltar.
+POS_POD_ESPERA = os.environ.get("LBPK_POS_POD", "lider") == "lider"
 VOLTA_FORCA_S = float(os.environ.get("LBPK_VOLTA_FORCA_S", "12"))
 TESTE_FIM_S = float(os.environ.get("LBPK_TESTE_FIM_S", "0"))   # so teste: fecha a corrida N s depois da largada
-OFS_PISTA, OFS_RAZAO, RAZAO_SALA = 4, 44, 6      # EventSettings: CreationId, UpdateReason; 6 -> gameroom (func_0063418C)
+OFS_PISTA, OFS_HOARD, OFS_RAZAO, RAZAO_SALA = 4, 36, 44, 6      # EventSettings: CreationId, NumHoard, UpdateReason; 6 -> gameroom (func_0063418C)
 ARQ_POS = os.environ.get("LBPK_GRAVA_POS", "")   # grava cada bloco de posicao (hora do servidor ms, NameUid, hex): tools/t267/suavidade.py
 F_READY, F_DL, F_NIS, F_EVENT = 1, 2, 4, 8
 
@@ -192,7 +197,11 @@ class Sala:
         self.sessao_uid = random.getrandbits(31)
         self.info_de: dict = {}                 # addr -> NetcodeUserIds que essa conexao criou (0x43)
         self.dono_obj: dict[int, tuple] = {}    # Guid -> addr de quem criou o objeto (0x2D)
+        self.placer: dict[int, int] = {}        # sala de pod: NetcodeUserId -> lugar 1..4 (POD_PlayerNN_Placer)
         self.espera_desde = 0.0                 # monotonic: inicio do passo atual da largada
+        self.avisou_espera = -1.0               # o passo ja avisado no log (sala de pod, que espera sem prazo)
+        self.do_grupo = False        # T-529: aberta por um grupo de pod; min_humanos = quantos vieram, e cai com quem sai
+        self.do_pod = False          # T-529: a pista veio do lider de um pod (EventSettings); pode ter conversa antes da largada
         # CreationId oficial (< 10000): o sufixo hex do nome da pista no CAREER.XML do jogo; 288 nao existe e o cliente
         # sai do DownloadTrackBeforeGameRoom (T-267 o5zi). Sem LBPK_PISTA cada sala sorteia uma pista da lista votavel
         # (O-5b); LBPK_PISTA=612 (GARDENGRIP_VERSUS) fixa uma.
@@ -203,6 +212,7 @@ class Sala:
         self.arbitro = itens.Arbitro()
         self.cpus: list = []                    # T-527: (addr do dono, apelido, UIDName, AIName) desta corrida
         self.dono_cpu: dict[int, tuple] = {}    # NameUid do CPU -> addr do dono
+        self.perfil_cpu = ""                    # T-529: o da fase da historia; vazio = o da sala (LBPK_CPU_NIVEL)
         self.voto = fim_corrida.Votacao()
         self.zera_fim()
         self.volta_ate = 0.0                    # monotonic: ate quando esperar a volta espontanea a sala (0 = ninguem a esperar)
@@ -237,7 +247,11 @@ class Sala:
         for c in self.membros:
             info = next((self.infos[u] for u in self.info_de.get(c.addr, ()) if u in self.infos), None)
             donos.append((c.addr, cpu.apelido(info) if info else ""))
-        self.poe_cpus(cpu.reparte(donos, cpu.quantos()))
+        if self.do_pod:
+            n, self.perfil_cpu, nomes = cpu.da_historia(self.pista, struct.unpack_from(">i", self.race, OFS_HOARD)[0])
+            self.poe_cpus(cpu.reparte(donos, n, nomes))
+        else:
+            self.poe_cpus(cpu.reparte(donos, cpu.quantos()))
 
     def iniciais(self) -> list:
         """(tipo, tag, dados) na ordem do construtor Competitive + RaceSettings (o servidor e o dono)."""
@@ -254,6 +268,7 @@ class SimServer:
     def __init__(self) -> None:
         self.vistos: dict[str, int] = {}
         self.salas: dict[str, Sala] = {}
+        self.grupo: dict[str, int] = {}         # T-529: sala -> quantos do pod vem (bombd.tx_beginMatchmaking)
         self.tipo = os.environ.get("LBPK_SALA_TIPO", "competitive")
         self.srv = None
         self._fim = threading.Event()
@@ -262,7 +277,11 @@ class SimServer:
     def _sala(self, c) -> Sala:
         k = c.jogo or "?"
         if k not in self.salas:
-            sala = Sala(k, self.tipo)
+            sala = Sala(k, "pod" if getattr(c, "sala_pod", False) else self.tipo)
+            if k in self.grupo:
+                sala.do_grupo = True
+                sala.min_humanos = self.grupo.pop(k)
+                sala.race = event_settings(sala.pista, sala.min_humanos)
             if sala.tipo == "competitive":
                 for tipo, tag, dados in sala.iniciais():
                     guid = random.getrandbits(31)
@@ -328,7 +347,7 @@ class SimServer:
         sala.escolhe_cpus()
         if sala.cpus or antes:
             log.info("sala %s: %d CPU %s", sala.nome, len(sala.cpus), [f"{uid}={nome}:{dono}" for _, dono, uid, nome in sala.cpus])
-            self._sync(srv, sala, OBJ_AI, cpu.dados(sala.cpus))
+            self._sync(srv, sala, OBJ_AI, cpu.dados(sala.cpus, sala.perfil_cpu))
         self._sync(srv, sala, OBJ_GRID, sala.d_grid())
 
     def _race(self, srv, sala: Sala, rs: int) -> None:
@@ -365,11 +384,14 @@ class SimServer:
             sala.fim_em = agora + POS_CORRIDA_S
             sala.t_pos = fim
             self._race(srv, sala, RS_POS)
+            if sala.do_pod and POS_POD_ESPERA:
+                log.info("sala %s: historia em grupo, espero o lider", sala.nome)
+                return
             sala.voto.abre(sala.pista, PISTAS_VOTAVEIS)
             log.info("sala %s: votacao aberta %s", sala.nome, sala.voto.pistas)
             self._sync(srv, sala, OBJ_VOTE, sala.voto.dados())
             return
-        if sala.race_state != RS_POS:
+        if sala.race_state != RS_POS or sala.do_pod and POS_POD_ESPERA:
             return
         if sala.voto.estado == 1 and agora >= sala.fim_em - 1.0:
             votos = len(sala.voto.votos)
@@ -432,9 +454,15 @@ class SimServer:
     def _todos(self, sala: Sala, f: int) -> bool:
         if all(sala.flags.get(c.addr, 0) & f for c in sala.membros):
             return True
-        if time.monotonic() - sala.espera_desde < ESPERA_MAX_S:
+        ha = time.monotonic() - sala.espera_desde
+        if ha < ESPERA_MAX_S:
             return False
         faltam = [c.addr for c in sala.membros if not sala.flags.get(c.addr, 0) & f]
+        if sala.do_pod:
+            if sala.avisou_espera != sala.espera_desde:          # uma vez por passo
+                sala.avisou_espera = sala.espera_desde
+                log.warning("sala %s: %d s esperando a flag %d de %s; ainda ligados, continuo esperando", sala.nome, ha, f, faltam)
+            return False
         log.warning("sala %s: %d s esperando a flag %d de %s; segue sem eles", sala.nome, ESPERA_MAX_S, f, faltam)
         return True
 
@@ -509,13 +537,15 @@ class SimServer:
             log.info("sala %s vazia: fechada", sala.nome)
             self.salas.pop(sala.nome, None)
             return
+        if sala.do_grupo:
+            sala.min_humanos = min(sala.min_humanos, len(sala.membros))
         avisos = self._avisos_de_saida(sala, recibo)
         for destino in list(sala.membros):
             for msg in avisos:
                 self._manda(srv, destino, msg)
         self._itens(srv, sala, recibo["itens"])
         if recibo["cpus"]:       # depois do PlayerLeave: o jogo usa a lista antiga para tirar os karts de quem saiu
-            self._sync(srv, sala, OBJ_AI, cpu.dados(sala.cpus))
+            self._sync(srv, sala, OBJ_AI, cpu.dados(sala.cpus, sala.perfil_cpu))
         if recibo["grid_aberto"]:
             self._regrid(srv, sala)
 
@@ -662,7 +692,31 @@ class SimServer:
             if len(carga) >= 0x44:
                 sala.race = carga[:0x44]
                 sala.pista = struct.unpack_from(">i", carga, 4)[0]
+                sala.do_pod = True
+                log.info("sala %s: %08x escolheu a pista %d", sala.nome, rem, sala.pista)
+                razao = struct.unpack_from(">i", carga, OFS_RAZAO)[0]
                 self._sync(srv, sala, OBJ_RACE, sala.race)
+                if razao == RAZAO_SALA:                 # Next do lider (func_008F6240): a ordem de ir a sala vale uma vez
+                    sala.race = sala.race[:OFS_RAZAO] + bytes(4) + sala.race[OFS_RAZAO + 4:]
+                    sala.objetos[sala.guid[OBJ_RACE]][1] = self._upd(sala.guid[OBJ_RACE], sala.race)
+                if sala.estado == RACE_IN_PROGRESS and (sala.race_state == RS_POS or razao == RAZAO_SALA):
+                    sala.zera_fim()                     # a fase seguinte, na mesma sala
+                    self._muda(srv, sala, WAITING_MIN)
+            return
+        if tipo == T_RECOMECA and sala.do_pod:
+            log.info("sala %s: %08x recomeca a fase", sala.nome, rem)
+            for d in self._outros(sala, c):
+                self._manda(srv, d, bruto)
+            # t529-save1: os dois recarregam a pista direto e o lider so diz ReadyForEventStart; voltar a sala (WAITING_MIN) deixava
+            # os dois parados na largada. Fica na corrida, no passo que espera esse "pronto" de todos. NAO BASTA (t529-rep3): o convidado
+            # vai para a sala (GameroomReady) e fica no carregamento. docs/ONLINE_POD.md.
+            if sala.estado == RACE_IN_PROGRESS:
+                sala.zera_fim()
+                for k in sala.flags:
+                    sala.flags[k] = 0
+                sala.arbitro.zera()
+                self._cpus_e_grid(srv, sala)
+                self._race(srv, sala, RS_NIS)
             return
         if tipo == T_CREATE_INFO and sala.tipo == "competitive":
             for e in le_player_infos(carga):
@@ -685,8 +739,13 @@ class SimServer:
                          info_nome(e), uid, struct.unpack_from(">i", e, 8)[0])
             # sala Pod: o anfitriao poe cada um num placer do Pod (POD_Player01..04_Placer, SCENERY.BIN do
             # CREATIONSTATION) e manda a lista inteira a TODOS, inclusive a quem pediu
-            for n, (uid, e) in enumerate(list(sala.infos.items())):
-                sala.infos[uid] = com_pod(e, f"POD_Player{n + 1:02d}_Placer")
+            # o lugar e de quem o tem: quem sai libera o seu e ninguem mais muda de lugar
+            sala.placer = {u: n for u, n in sala.placer.items() if u in sala.infos}
+            for uid, e in list(sala.infos.items()):
+                if uid not in sala.placer:
+                    livre = next((n for n in range(1, 5) if n not in sala.placer.values()), 4)
+                    sala.placer[uid] = livre
+                sala.infos[uid] = com_pod(e, f"POD_Player{sala.placer[uid]:02d}_Placer")
             infos = list(sala.infos.values())
             msg = monta(T_CREATE_INFO, SIM_UID, struct.pack(">i", len(infos)) + b"".join(infos))
             for d in sala.membros:

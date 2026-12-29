@@ -333,11 +333,23 @@ EN.update({
     "Seu apelido": "Your nickname",
     "Apelido: de 3 a 16 letras, números, - ou _, começando por letra.": "Nickname: 3 to 16 letters, numbers, - or _, starting with a letter.",
     "Seu apelido é igual ao de quem criou a sala. Troque o seu.": "Your nickname is the same as the host's. Change yours.",
-    "Procurar salas": "Find rooms", "Criar sala": "Create room", "Entrar por IP": "Join by IP",
+    "Criar sala": "Create room", "Entrar por IP": "Join by IP",
     "Entrar na sala": "Join room", "Entrar": "Join", "Fechar": "Close",
     "Anfitrião": "Host", "Jogadores": "Players", "Versão": "Version", "Situação": "Status",
-    "Seu PC vira o anfitrião e a sala aparece na lista dos seus amigos. Se o Windows perguntar pelo Python, permita também em redes públicas.":
-        "Your PC becomes the host and the room shows up in your friends' list. If Windows asks about Python, allow public networks too.",
+    "Jogar juntos no pod": "Play together in the pod", "Salas dos amigos": "Friends' rooms",
+    "Outras opções": "Other options", "Menos opções": "Fewer options", "Criar sala Quick Play": "Create Quick Play room",
+    "Quick Play": "Quick Play", "Pod": "Pod", "Onde": "Where", "Seu jogo é antigo": "Your game is outdated",
+    "Vocês se encontram no seu pod, e você escolhe a fase no computador. A sala aparece na lista dos seus amigos. Se o Windows perguntar pelo Python, permita também em redes públicas.":
+        "You meet in your pod, and you pick the level on the pod computer. The room shows up in your friends' list. If Windows asks about Python, allow public networks too.",
+    "Sem se encontrar no pod: cada um entra pelo computador do pod > Community > Quick Play, e a pista é a daqui.":
+        "Without meeting in the pod: each of you goes in through the pod computer > Community > Quick Play, and the track is the one set here.",
+    "O jogo deste PC ainda não sabe juntar vocês no pod. Atualize o port e prepare o jogo de novo. Até lá, use o Quick Play em Outras opções.":
+        "The game on this PC cannot bring you together in the pod yet. Update the port and prepare the game again. Until then, use Quick Play in Other options.",
+    "No jogo: espere no seu pod. Quando o seu amigo aparecer, vá ao computador > Story e escolha a fase. Ele vai junto. A sala espera 10 minutos; se ele demorar mais, feche o jogo e crie outra. Depois da corrida, escolha Return to Pod: o Replay ainda trava os dois jogos.":
+        "In the game: wait in your pod. When your friend shows up, go to the computer > Story and pick the level. Your friend comes along. The room waits 10 minutes; if your friend takes longer, close the game and create another one. After the race, pick Return to Pod: Replay still freezes both games.",
+    "Não deu para copiar seu save antes de abrir o jogo.": "Could not back up your save before opening the game.",
+    "No jogo: espere no seu pod, sem abrir o computador. Você passa sozinho para o pod do seu amigo, e quem escolhe a fase é ele.":
+        "In the game: wait in your pod and leave the computer closed. You move to your friend's pod by yourself, and your friend picks the level.",
     "Karts do computador": "Computer karts",
     "A corrida fecha 30 segundos depois do primeiro kart a chegar, mesmo se for do computador.":
         "The race closes 30 seconds after the first kart finishes, even a computer one.",

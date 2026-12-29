@@ -103,6 +103,12 @@ class Sessoes:
                 s.ultimo_ping = time.time()
             return s
 
+    def por_nome(self, username: str, ip: str = "") -> Sessao | None:
+        """A sessao mais nova deste jogador (e deste IP, se dado)."""
+        with self._lock:
+            s = [x for x in self._por_id.values() if x.username.lower() == username.lower() and (not ip or x.ip == ip)]
+            return max(s, key=lambda x: x.criada, default=None)
+
     def por_chave(self, chave: int) -> Sessao | None:
         with self._lock:
             return next((s for s in self._por_id.values() if s.chave == chave), None)

@@ -5,7 +5,7 @@ Confere, sem mudar nada:
   1. Python 3.10+ e o pythonw.exe ao lado (o jogo sobe o servidor sem janela com ele);
   2. o servidor e o DNS do port na pasta (net\\server\\lbpk_server e tools\\online_dns_local.py);
   3. o IP 26.x do Radmin VPN neste PC;
-  4. as portas livres nesse IP: TCP 10050/10501/10505/10510, UDP 50002, 53 e 10660 (ninguem mais hospedando);
+  4. as portas livres nesse IP: TCP 10050/10501/10505/10510, UDP 50002, 50003, 53 e 10660 (ninguem mais hospedando);
   5. o port_settings.ini: [online] hospedar=sim e nick.
 Sai 0 se tudo pronto, 1 se falta algo (cada falta diz o que fazer). --so-arquivos = so 1 e 2 (teste do pacote).
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 TCP = (10050, 10501, 10505, 10510)
-UDP = (50002, 53, 10660)      # 10660: o anuncio da sala (T-522)
+UDP = (50002, 50003, 53, 10660)      # 50003: o pod dos amigos (T-529); 10660: o anuncio da sala (T-522)
 faltas: list[str] = []
 
 
@@ -85,7 +85,7 @@ def main(argv=None) -> int:
             ocupadas = [f"TCP {p}" for p in TCP if not porta_livre(ip, p, socket.SOCK_STREAM)]
             ocupadas += [f"UDP {p}" for p in UDP if not porta_livre(ip, p, socket.SOCK_DGRAM)]
             linha(not ocupadas, "portas livres em %s (%s)" % (ip, ", ".join(ocupadas) or "TCP 10050/10501/10505/10510, "
-                                                              "UDP 50002, 53 e 10660"),
+                                                              "UDP 50002, 50003, 53 e 10660"),
                   "outro servidor ja esta aberto (outro jogo com Hospedar=Sim?): feche-o antes")
             print(f"\n  No launcher: ONLINE > Criar sala. A sala aparece sozinha para os amigos; se nao aparecer, o IP e {ip}.")
         cfg = configparser.ConfigParser(strict=False)

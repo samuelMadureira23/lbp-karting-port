@@ -1455,6 +1455,8 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
             return
         if room and room[0] == "criar":
             cmd[1].update(salas.ambiente_da_sala(self.vals[salas.K_NICK], cmd[1], **room[2]))
+        elif room:
+            cmd[1].update(salas.ambiente_de_quem_entra(room[2].get("dono", "")))
         # T-467: quem entra na partida de um amigo confere antes se a versao dele combina (fora da janela: ate 2 s)
         addr = online_versao.endereco(self.vals)
         if addr:
@@ -1468,6 +1470,16 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
     def _play_checked(self, cmd, answer):
         self.proc = None
         case, note = online_versao.aviso(answer, t)
+        sala = answer.get("sala") or {}
+        if sala.get("nome", "").lower() == self.vals[salas.K_NICK].strip().lower() != "":      # pela lista, a janela ja barrou
+            self.play_msg.configure(text=t(salas_ui.NICK_IGUAL))
+            return
+        if self._room and not self._room[2] and sala.get("modo") == "pod":       # T-529: entrou pelo IP; so agora se sabe da sala
+            if not salas.tem_pod(self.st):
+                self.play_msg.configure(text=t(salas_ui.SEM_POD))
+                return
+            self._room = (*self._room[:2], {"dono": sala["nome"]})
+            cmd[1].update(salas.ambiente_de_quem_entra(sala["nome"]))
         if case == "rede" and not messagebox.askyesno(t("Versões diferentes"), note + "\n\n" + t("Jogar mesmo assim?")):
             self.play_msg.configure(text=note)
             return
@@ -1476,6 +1488,8 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
     def _open_game(self, cmd, note=""):
         argv, env, cwd = cmd
         logs = core.logs_dir()
+        if self._room and salas.guarda_save(env=env) is False:
+            note = f"{note}\n{t(salas_ui.SEM_COPIA)}" if note else t(salas_ui.SEM_COPIA)
         try:
             if core.play_mode() == "direto":            # T-317: /dev_hdd0 com a junção para o jogo e /dev_hdd1 limpo
                 core.ready_dirs(env, dict(core.load_state(), **self.st).get("game_dir"))
@@ -1491,7 +1505,7 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
             core.save_state(self.st)
         opening = t("Abrindo o jogo… Pode levar alguns segundos (a fila espera a vaga do Dono). Para sair, feche a janela do jogo.")
         if self._room:
-            opening = t(salas_ui.NO_JOGO)
+            opening = t(salas_ui.no_jogo(self._room))
         self.play_msg.configure(text=f"{note}\n{opening}" if note else opening)
         self.refresh_status()
         self._host_poll = 0

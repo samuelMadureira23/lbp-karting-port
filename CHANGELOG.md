@@ -2,6 +2,44 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp16 (experimental)
+
+**EN**
+- After updating, press PREPARE again: the launcher rebuilds the game on your PC. Your save and settings are kept.
+- **Online: both players in the same pod.** Whoever creates the room waits in their own pod, and the friend shows up next to them. The creator picks the story level on the pod computer, and both go together.
+  - Both players need the same version, v0.1.1-exp16. If one of you has an older one, update it. Until then only **Quick Play** works, under **Other options** on the ONLINE screen.
+  - New players start with the tutorial: the pod only opens after it.
+  - After the race, the creator picks **Return to Pod** and you go back together. If the guest picks it first, they leave the group.
+  - Each game saves its own progress. A guest who has not unlocked the level yet can still race it, but it does not count in their save: it stays locked when they play alone.
+  - It does not matter which of you reaches the pod first. The friend first loads into their own pod, and can take up to half a minute to show up in yours.
+  - The room waits 10 minutes for your friend. If it takes longer, close the game and create another room.
+  - Before opening the game from ONLINE, the launcher backs up your save and keeps the last 5 copies, in `user\backups\online`.
+  - **Do not use Replay after a group race:** it freezes both games, and the only way out is to close them. Use **Return to Pod** and pick the level again.
+  - Windows Firewall on the creator's PC must allow Python on private and public networks. Ports, only on that PC: TCP 10050, 10501, 10505 and 10510; UDP 53, 10660, 50002 and 50003. UDP 50003 is new, for the pod. No router setup is needed with Radmin.
+  - We tested this on a single PC, with two copies of the game open. We have not tried it on two PCs yet: please tell us how it went.
+- **DualSense over Bluetooth:** the sticks worked, but the buttons did nothing and the d-pad was stuck up. This version has a fix, tested only with simulated controller data, not with a real controller. If you have one, please tell us whether it works.
+- Known issue: on Turtle Island, the water still shows grey patches with stepped edges.
+- Known issue: on the very first game after PREPARE, the screen can freeze for 1 to 3 seconds in two loading moments (entering the Pod and the track intro).
+- Known issue: if a track uses an effect that PREPARE has not built yet, the screen can stop for 1 to 3 seconds the first time it appears. After that it is saved.
+
+**PT**
+- Depois de atualizar, aperte PREPARAR de novo: o launcher monta o jogo outra vez no seu PC. O save e os ajustes ficam.
+- **Online: os dois jogadores no mesmo pod.** Quem cria a sala espera no próprio pod, e o amigo aparece ao lado. Quem criou escolhe a fase da história no computador do pod, e os dois vão juntos.
+  - Os dois precisam da mesma versão, a v0.1.1-exp16. Se um de vocês tiver uma anterior, atualize. Até lá, só o **Quick Play** funciona, em **Outras opções** da tela ONLINE.
+  - Quem nunca jogou começa pelo tutorial: o pod só abre depois dele.
+  - Depois da corrida, quem criou a sala escolhe **Return to Pod** e os dois voltam juntos. Se o convidado escolher antes, ele sai do grupo.
+  - Cada jogo grava o seu progresso. O convidado que ainda não abriu a fase corre normalmente, mas ela não conta no save dele: continua fechada quando ele jogar sozinho.
+  - Tanto faz quem chega primeiro ao pod. O amigo carrega antes o pod dele, e pode levar até meio minuto para aparecer no seu.
+  - A sala espera o amigo por 10 minutos. Se ele demorar mais, feche o jogo e crie outra.
+  - Antes de abrir o jogo pelo ONLINE, o launcher copia o seu save e guarda as 5 últimas cópias, em `user\backups\online`.
+  - **Não use o Replay no fim da corrida em grupo:** ele trava os dois jogos, e só se sai fechando os dois. Use **Return to Pod** e escolha a fase de novo.
+  - No PC de quem cria a sala, o Firewall do Windows precisa permitir o Python em redes privadas e públicas. Portas, só nesse PC: TCP 10050, 10501, 10505 e 10510; UDP 53, 10660, 50002 e 50003. A UDP 50003 é nova, do pod. Com o Radmin, não precisa mexer no roteador.
+  - Nossos testes foram em um PC só, com dois jogos abertos. Em dois PCs ainda não testamos: conte como foi.
+- **DualSense por Bluetooth:** os analógicos funcionavam, mas os botões não respondiam e o direcional ficava preso para cima. Esta versão traz um conserto, testado só com dados simulados do controle, não com um controle de verdade. Se você tem um, conte se funcionou.
+- Problema conhecido: na Turtle Island, a água ainda mostra manchas cinza com degraus.
+- Problema conhecido: na primeira partida depois do PREPARAR, a tela pode congelar de 1 a 3 segundos em dois momentos de carga (a entrada no Pod e a apresentação da pista).
+- Problema conhecido: se uma pista usar um efeito que o PREPARAR ainda não deixou pronto, a tela pode parar de 1 a 3 segundos na primeira vez que ele aparece. Depois ele fica guardado.
+
 ## v0.1.1-exp15 (experimental)
 
 **EN**

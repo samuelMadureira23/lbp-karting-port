@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import select
 import socket
 import struct
 import threading
@@ -130,6 +131,31 @@ class Conexao:
     nome: str = ""             # nome do jogador (o gamemanager poe no joinGameCompleted; T-267 O-5b)
 
 
+class DuasPortas:
+    """T-529: o pod em porta propria (a seguinte). Do pod o grupo vai para a sala da corrida SEM sair do pod antes, e o jogo nao abre uma 2a
+    conexao com um ip:porta em que ja esta (t529-fase3: joinGame aceito e nenhum SYN) [I]. O cliente usa a mesma porta local nas duas; por
+    isso quem chega por aqui tem a chave (ip, porta, porta do pod)."""
+
+    def __init__(self, normal, host: str, porta: int):
+        self.normal, self.porta = normal, porta
+        self.pod = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.pod.bind((host, porta))
+
+    def recvfrom(self, n: int):
+        prontos = select.select([self.normal, self.pod], [], [], 0.05)[0]
+        if not prontos:
+            raise socket.timeout
+        pkt, addr = prontos[0].recvfrom(n)
+        return pkt, addr if prontos[0] is self.normal else (*addr[:2], self.porta)
+
+    def sendto(self, pkt: bytes, addr) -> int:
+        return self.pod.sendto(pkt, addr[:2]) if len(addr) == 3 else self.normal.sendto(pkt, addr)
+
+    def close(self) -> None:
+        self.normal.close()
+        self.pod.close()
+
+
 class GameServer:
     """Um socket UDP; cada cliente e um par (ip, porta). Sessoes conhecidas: sessionId -> hashSalt (o gamemanager
     registra antes de mandar listenIP/listenPort/hashSalt/sessionId ao cliente)."""
@@ -139,6 +165,10 @@ class GameServer:
         self.sock.bind((host, porta))
         self.sock.settimeout(0.05)
         self.endereco = self.sock.getsockname()
+        self.porta_pod = None
+        if porta:                     # nos testes (porta 0) um socket basta
+            self.sock = DuasPortas(self.sock, host, porta + 1)
+            self.porta_pod = porta + 1
         self.sessoes: dict[int, int] = {}
         self.conexoes: dict[tuple, Conexao] = {}
         self.ao_xml = ao_xml or self._xml_padrao

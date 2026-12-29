@@ -36,7 +36,7 @@ def endereco(vals):
 
 
 def pergunta(ip, nick="", porta=PORTA, limite=LIMITE_S):
-    """{'estado': 'ok', 'minha', 'dele', 'amigos'} ou {'estado': 'sem_resposta' | 'antiga' | 'sem_regra'}."""
+    """{'estado': 'ok', 'minha', 'dele', 'amigos', 'sala'} ou {'estado': 'sem_resposta' | 'antiga' | 'sem_regra'}."""
     r = _regra()
     if r is None or not core.valid_lan_ip(ip):
         return {"estado": "sem_regra"}
@@ -48,11 +48,13 @@ def pergunta(ip, nick="", porta=PORTA, limite=LIMITE_S):
         dele = {"versao": r.limpa(d.get("versao")), "rede": r.inteiro(d.get("rede"))}
         amigos = [{"nick": r.nick(a.get("nick")), "versao": r.limpa(a.get("versao")), "rede": r.inteiro(a.get("rede"))}
                   for a in d.get("amigos", [])[:16]]
+        s = d.get("sala") or {}                              # T-529: {} nas versoes antigas e fora do ONLINE
+        sala = {"nome": r.nick(s.get("nome")), "modo": "pod" if s.get("modo") == "pod" else "quick"}
     except urllib.error.HTTPError:
         return {"estado": "antiga", "minha": minha}         # o servidor da exp9 e das anteriores nao conhece a pergunta
     except (OSError, ValueError, AttributeError, TypeError):
         return {"estado": "sem_resposta", "minha": minha}
-    return {"estado": "ok", "minha": minha, "dele": dele, "amigos": amigos, "caso": r.compara(minha, dele)}
+    return {"estado": "ok", "minha": minha, "dele": dele, "amigos": amigos, "sala": sala, "caso": r.compara(minha, dele)}
 
 
 def aviso(resp, t):

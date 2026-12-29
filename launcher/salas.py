@@ -9,6 +9,7 @@ So pela rede do Radmin (Dono, 28/12). O IP a mao continua aceitando a rede local
 """
 import re
 import secrets
+import shutil
 import socket
 import sys
 import threading
@@ -24,6 +25,7 @@ PERIODO_S = 1.0
 K_IP, K_HOST, K_NICK = ("online", "servidor"), ("online", "hospedar"), ("online", "nick")
 ANTES = "online_antes"                 # no estado do launcher: o que estava no ini e o que o ONLINE pos
 SERVIDOR = ("net/server/lbpk_server/servidor_karting.py", "net/server/lbpk_server/anuncio.py", "tools/online_dns_local.py")
+CHAVE_POD = "PORT_POD_JUNTO"            # lida por src/lbpk/pod_junto.cpp: "criar:<eu>" ou "entrar:<dono>"
 _NICK = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,15}")
 
 
@@ -159,15 +161,23 @@ class Busca:
         return sorted(out, key=lambda s: (s["estado"] == "corrida", s["nome"].lower(), s["ip"]))
 
 
-def situacao(sala, minha):
-    """(texto pt, pode entrar). minha = versao.do_port() deste PC."""
+def situacao(sala, minha, pod=True):
+    """(texto pt, pode entrar). minha = versao.do_port() deste PC; pod = o jogo deste PC sabe entrar no pod de outro."""
     if sala["estado"] == "corrida":
         return "Já largou", False
     if sala["jogadores"] >= sala["maximo"]:
         return "Cheia", False
+    if sala.get("modo") == "pod" and not pod:
+        return "Seu jogo é antigo", False
     if sala["rede"] and minha.get("rede") and sala["rede"] != minha["rede"]:
         return "Outra versão: atualizem", True       # o aviso da T-467 pergunta antes de abrir
     return ("Aberta" if sala["estado"] == "aberta" else "Abrindo"), True
+
+
+def tem_pod(st=None):
+    """O jogo que o JOGAR abre sabe juntar os amigos no pod? O nome da chave esta escrito no exe (T-529)."""
+    exe = core.exp_exe() if core.canal_atual(st) == "experimental" else core.play_exe()
+    return exe is None or CHAVE_POD in core.exe_reads(exe, {CHAVE_POD})       # sem exe, quem avisa e o JOGAR
 
 
 def minha_versao():
@@ -205,6 +215,41 @@ def desfazer(vals, st):
     return {("online", k): v for k, v in antes["era"].items() if vals.get(("online", k)) != v}
 
 
+# ------------------------------------------------------------ copia do save (T-529: os dois jogos gravam na corrida em grupo)
+GUARDADOS = 5
+_COPIA = re.compile(r"\d{8}-\d{6}")
+
+
+def _conteudo(pasta):
+    return {p.relative_to(pasta).as_posix(): p.read_bytes() for p in sorted(pasta.rglob("*")) if p.is_file()}
+
+
+def guarda_save(root=None, env=None):
+    """Copia o save do JOGAR antes de abrir pelo ONLINE e fica com as ultimas GUARDADOS copias. Devolve True (copiou, ou nada mudou desde
+    a ultima), None (ainda nao ha save) ou False (nao deu). Nunca mexe no save."""
+    root, env = Path(root or core.ROOT), env or {}
+    dev = core.play_mode(root) == "dono"                     # as pastas do jogar_dono.ps1; no pacote, a pasta user
+    casa, destino = (root / "work/saves/dono", root / "work/saves/online_backup") if dev else (core.USER_DIR, core.USER_DIR / "backups" / "online")
+    dados = Path(env["PS3_GAMEDATA_ROOT"]) if env.get("PS3_GAMEDATA_ROOT") else casa / "gamedata"
+    save = dados / "dev_hdd0/home/00000001/savedata"
+    try:
+        if not save.is_dir() or not any(p.is_file() for p in save.rglob("*")):
+            return None
+        copias = sorted(p for p in destino.glob("*") if _COPIA.fullmatch(p.name) and p.is_dir()) if destino.is_dir() else []
+        if copias and _conteudo(copias[-1]) == _conteudo(save):
+            return True
+        nova = destino / time.strftime("%Y%m%d-%H%M%S")
+        parcial = destino / (nova.name + ".parcial")
+        shutil.rmtree(parcial, ignore_errors=True)
+        shutil.copytree(save, parcial)
+        parcial.rename(nova)
+        for velha in (copias + [nova])[:-GUARDADOS]:
+            shutil.rmtree(velha, ignore_errors=True)
+        return True
+    except OSError:
+        return False
+
+
 CPUS = 6                               # T-527: o que foi provado com 2 jogadores; o servidor limita a 8 karts no total
 # T-528: pistas da sala (as votaveis do servidor), com o nome que o jogo mostra em ingles e em portugues do Brasil
 PISTAS = (
@@ -230,10 +275,17 @@ def pistas(vals):
     return sorted(((p[col], p[0]) for p in PISTAS), key=lambda x: x[0].lower())
 
 
-def ambiente_da_sala(nick, env, cpus=0, pista=0, nivel=""):
+def ambiente_de_quem_entra(dono):
+    """dono = apelido de quem criou uma sala de pod; vazio = Quick Play, sem variavel nenhuma."""
+    return {CHAVE_POD: f"entrar:{dono}"} if nick_ok(dono) else {}
+
+
+def ambiente_da_sala(nick, env, cpus=0, pista=0, nivel="", pod=False):
     """Variaveis do jogo de quem cria: o servidor que ele abre herda e anuncia a sala. O jogo so procura o Python no PATH, e o
     instalador do python.org nao o poe la: vai na frente a pasta do Python que roda este launcher."""
     novo = {"LBPK_SALA_NOME": nick, "PATH": f"{Path(sys.executable).parent};{env.get('PATH', '')}"}
+    if pod:                                                    # a fase quem escolhe e o anfitriao, no computador do pod
+        return dict(novo, LBPK_SALA_MODO="pod", **{CHAVE_POD: f"criar:{nick}"})
     if cpus:                                                   # sem CPU: as mesmas variaveis de sempre
         novo["LBPK_NUM_CPU"] = str(cpus)
         if nivel:

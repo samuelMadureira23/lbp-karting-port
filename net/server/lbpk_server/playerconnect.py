@@ -21,7 +21,7 @@ import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape, quoteattr
 
-from . import versao
+from . import anuncio, versao
 from .sessoes import Sessao, Sessoes
 from .ticket import parse_ticket
 
@@ -177,6 +177,7 @@ class PlayerConnectServer(ThreadingHTTPServer):
         self.nao_atendidos: list[str] = []
         self.anuncia_para = lambda _ip: bombd_host   # o __main__ troca pela do bombd (T-467)
         self.minha_versao = versao.do_port()       # T-467
+        self.sala = anuncio.sala_do_ambiente()     # T-529
         self.versoes: dict[str, dict] = {}         # ip -> {'versao', 'rede', 'nick'} que o launcher dele disse
         self.eula_aceita = False   # --eula-aceita: responde is_accepted=true (o run por pad nao aceita; T-236)   # caminhos que o jogo pediu e nao conhecemos (para o O-2/O-3)
 
@@ -336,6 +337,8 @@ class _Handler(BaseHTTPRequestHandler):
             if novo:
                 self._loga_versao(ip, dele["nick"] or ip)
         out = dict(sv.minha_versao)
+        if sv.sala:                               # T-529: quem entra pelo IP nao viu a lista; precisa do nome e do modo
+            out["sala"] = sv.sala
         if self._deste_pc():
             out["amigos"] = [dict(v, caso=versao.compara(sv.minha_versao, v)) for k, v in sv.versoes.items() if k != ip]
         self._envia(json.dumps(out), ctype="application/json; charset=utf-8", status_id=None)

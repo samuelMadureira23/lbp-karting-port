@@ -103,7 +103,7 @@ class Versoes(unittest.TestCase):
         import launcher
         base = {"minha": EU, "dele": {"versao": "0.2.0", "rede": 9}, "estado": "ok"}
         for caso, resposta, perguntas, abre in (("rede", False, 1, 0), ("rede", True, 1, 1), ("diferente", None, 0, 1), ("igual", None, 0, 1)):
-            me = SimpleNamespace(proc=1, play_msg=mock.Mock(), _open_game=mock.Mock())
+            me = SimpleNamespace(proc=1, _room=None, vals={("online", "nick"): "Ana"}, play_msg=mock.Mock(), _open_game=mock.Mock())
             with mock.patch.object(launcher.messagebox, "askyesno", return_value=resposta) as ask:
                 launcher.Launcher._play_checked(me, ("argv", {}, "."), dict(base, caso=caso))
             self.assertEqual((ask.call_count, me._open_game.call_count, me.proc), (perguntas, abre, None), caso)

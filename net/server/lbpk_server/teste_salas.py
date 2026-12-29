@@ -10,13 +10,14 @@ import os
 import struct
 import sys
 import threading
+import time
 
 os.environ.setdefault("LBPK_MIN_HUMANOS", "2")
 os.environ.setdefault("LBPK_JOGO_DO_SERVIDOR", "1")
 os.environ.setdefault("LBPK_ESPERA_MAX_S", "0.2")
 os.environ.setdefault("LBPK_AVISO_FALTA_S", "0.2")
 
-from . import bombd, gameserver, simserver   # noqa: E402
+from . import bombd, gameserver, sessoes, simserver   # noqa: E402
 from .simserver import (COUNTING, F_DL, F_EVENT, F_NIS, F_READY, RACE_IN_PROGRESS, RS_RACING, SIM_UID,  # noqa: E402
                         T_CREATE_INFO, T_PLAYER_LEAVE, T_SYNC_C, T_SYNC_R, monta)
 
@@ -102,7 +103,179 @@ def reinicio() -> None:
                 "sem arquivo: so memoria (como antes)")
 
 
+def testa_pod() -> None:
+    """Grupo de pod (docs/ONLINE_POD.md): a sala kartPark no servidor, sem jogo."""
+    print("pod) dois no mesmo pod: sala kartPark, lugares e o que cada um recebe")
+    srv = S5Falso()
+    sim = simserver.SimServer()
+    sim.srv = srv
+    ctx = bombd.BombdContexto(None, b"", None, "26.0.0.1")
+    ctx.gameserver, srv.ao_host = srv, sim
+    srv.registra, srv.ao_pronto, srv.endereco = (lambda *a: None), {}, ("26.0.0.1", 10505)
+    srv.ao_sair += [sim.saiu, bombd.ouvinte_de_saida(ctx)]
+
+    def cliente(n, nome):
+        gm = bombd.GameManagerHandler.__new__(bombd.GameManagerHandler)
+        gm.ctx, gm.client_address, gm.recebidas = ctx, ("26.0.0.%d" % n, 0), []
+        gm.sessao = type("S", (), {"username": nome, "player_id": n})()
+        gm._envia = gm.recebidas.append
+        return gm
+    ana, bia, caio = cliente(1, "ana"), cliente(2, "bia"), cliente(3, "caio")
+    pod = "lbpk_ana"
+    for m in ("reserveSlotsInGameForGroup", "joinGame"):
+        r = getattr(bia, "tx_" + m)(bombd.Transacao("gamemanager", m, params=[("gamename", pod)]))
+        confere(r.error == "gameNotFound" and pod not in bia._partidas(),
+                f"{m} antes de o pod existir: erro, e nada e criado")
+    # como o jogo manda (t529-um1): a memoria do objeto, com vtables e textos de 32 B; com um registro vazio a mais no fim
+    attrs = base64.b64encode(bytes.fromhex("0125eed8") + b"".join(bytes.fromhex("0125eeb8") + k.ljust(32, bytes(1)) + v.ljust(32, bytes(1))
+                                                                  for k, v in ((b"SERVER_TYPE", b"kartPark"), (b"", b"")))).decode()
+    r = ana.tx_hostGame(bombd.Transacao("gamemanager", "hostGame", params=[("attributes", attrs), ("attributesCount", "1")]))
+    confere(bombd.e_pod(ana._partidas()[pod]) and ana._partidas()[pod]["atributos"][0] == ("__MAX_PLAYERS", "4"),
+            "os atributos como o jogo os manda: a sala e um pod de 4 lugares")
+    confere(r.get("gamename") == pod, "hostGame kartPark: a sala e lbpk_<dono>, que o convidado conhece")
+    gs = type("G", (), {"endereco": ("26.0.0.1", 50002), "porta_pod": 50003})()
+    ctx.gameserver, antes = gs, ctx.gameserver
+    ana._partidas().setdefault(bombd.GameManagerHandler.JOGO_NOME, {"dono": "", "atributos": list(ana.JOGO_ATRIBUTOS), "jogadores": []})
+    confere((ana._porta(pod), ana._porta(ana.JOGO_NOME)) == (50003, 50002), "o pod fica em porta propria: dele o jogo abre a 2a conexao, na sala")
+    ctx.gameserver = antes
+
+    def escolhe(nome):
+        m = bombd.MatchmakingHandler.__new__(bombd.MatchmakingHandler)
+        m.ctx, m.client_address, m.recebidas = ctx, ("26.0.0.1", 0), []
+        m.sessao = type("S", (), {"username": nome})()
+        m._envia = m.recebidas.append
+        m.tx_beginMatchmaking(bombd.Transacao("matchmaking", "beginMatchmaking"))
+        time.sleep(0.5)
+        return [x.get("gameName") for x in m.recebidas if x.method == "requestJoinGame"]
+    confere(escolhe("ana") == [ana.JOGO_NOME], "o lider do pod escolheu a fase: requestJoinGame com gameName = a sala do servidor")
+    confere(escolhe("zeca") == [], "quem nao tem pod nao e levado a sala")
+    velho = ana._partidas().pop(pod)                             # os dois foram para a corrida: o pod acabou
+    confere(escolhe("ana") == [], "sem estar na sala da corrida, o lider nao ganha pod")
+    ana._partidas()[ana.JOGO_NOME]["jogadores"] = [(1, "ana", ana), (2, "bia", bia)]
+    confere(escolhe("bia") == [], "o convidado que pede sala nao vira dono de pod")
+    confere(escolhe("ana") == [pod] and bombd.e_pod(ana._partidas()[pod]) and dict(ana._partidas()[pod]["atributos"])["__MAX_PLAYERS"] == "4"
+            and ana._porta(pod) == ana.ctx.gameserver.endereco[1], "Return to Pod do lider: pod novo com o mesmo nome (t529-volta3)")
+    ana._partidas()[pod], ana._partidas()[ana.JOGO_NOME]["jogadores"] = velho, []
+    cs = []
+
+    def entra(gm, n, nome):
+        c = conexao(n, nome)
+        srv.conexoes[c.addr] = c
+        gm._join_completo(nome, pod, c)
+        sim(srv, c, True, monta(T_CREATE_INFO, 0x2000 + n, struct.pack(">i", 1) + player_info(n, nome)))
+        cs.append(c)
+        return c
+
+    def lugares(c):
+        b = srv.de_tipo(c.addr, T_CREATE_INFO)[-1][2]
+        saida = {}
+        for e in simserver.le_player_infos(b):
+            a, f = simserver._strings(e)
+            saida[simserver.info_nome(e)] = e[a + 4:f - 1].decode()
+        return saida
+    a = entra(ana, 1, "ana")
+    lst = bombd.Transacao("gamebrowser", "listGames")
+    confere(pod.encode() not in base64.b64decode(ana._lista_de_jogos(lst).get("serverGameList")),
+            "o pod nao aparece no Quick Play")
+    confere(not bia.tx_joinGame(bombd.Transacao("temp_gamemanager", "joinGame", params=[("gamename", pod)])).error,
+            "o convidado entra pelo nome")
+    b = entra(bia, 2, "bia")
+    sala = sim.salas[pod]
+    confere(sala.tipo == "pod" and not sala.guid, "sala de pod: sem os objetos da corrida")
+    dois = {"ana": "POD_Player01_Placer", "bia": "POD_Player02_Placer"}
+    confere(lugares(a) == dois and lugares(b) == dois, "os dois recebem a mesma lista, cada um no seu lugar")
+    confere([t.method for t in ana.recebidas] == ["joinGameCompleted", "playerJoined"], "o anfitriao e avisado de quem entrou")
+    with srv._trava:
+        srv.enviadas.clear()
+        sim(srv, b, False, monta(simserver.T_UNREL, 0x2002, bytes(20)))
+    confere([x[0] for x in srv.enviadas] == [a.addr], "a posicao do convidado no pod vai so ao anfitriao")
+    with srv._trava:
+        srv.enviadas.clear()
+        chama = monta(0x48, 0x2001, bytes(0x210))
+        sim(srv, a, True, chama)
+    confere([(x[0], x[1], len(x[2])) for x in srv.enviadas] == [(b.addr, 0x48, 0x210)], "o lider chama o grupo (0x48): chega inteira ao outro, e so a ele")
+    escolhe("ana")
+    x, y = conexao(8, "ana"), conexao(9, "bia")
+    x.jogo = y.jogo = ana.JOGO_NOME
+    sala = sim._sala(x)
+    confere(sala.do_grupo and sala.min_humanos == 2 and not sim.grupo, "a corrida espera os dois do pod, e o numero vale uma vez")
+    confere(struct.unpack_from(">i", sala.race, 28)[0] == 2, "o minimo vai tambem nos dados da corrida")
+    sala.membros = [x, y]
+    sim.saiu(srv, y, "teste")
+    confere(sala.min_humanos == 1, "um saiu: quem ficou nao espera por ele")
+    del sim.salas[ana.JOGO_NOME]
+    srv.expulsa(pod, "ana", "teste")
+    c = entra(caio, 3, "caio")
+    confere(lugares(c) == {"bia": "POD_Player02_Placer", "caio": "POD_Player01_Placer"},
+            "quem sai libera o lugar; quem fica nao muda de lugar")
+
+
+def testa_entrada_cedo() -> None:
+    """t529-jog5/jog6: o convidado que pede a sala no instante em que o pod dele acaba de carregar fica preso em "entrando"."""
+    print("cedo) o convidado chega quando o pod do anfitriao ja existe")
+    ctx = bombd.BombdContexto(None, b"", None, "26.0.0.1")
+    ctx.gameserver = type("G", (), {"ao_host": None, "endereco": ("26.0.0.1", 50002)})()
+    relogio = [1000.0]
+
+    def conecta(nome):
+        gm = bombd.GameManagerHandler.__new__(bombd.GameManagerHandler)      # um handler por conexao TCP
+        gm.ctx, gm.client_address, gm.sessao = ctx, ("26.0.0.9", 0), type("S", (), {"username": nome, "player_id": 9})()
+        return gm
+
+    def pede(gm, aos, sala="lbpk_ana"):
+        relogio[0] = 1000.0 + aos
+        return gm.tx_reserveSlotsInGameForGroup(bombd.Transacao("gamemanager", "r", params=[("gamename", sala), ("username", "x")])).error or "entra"
+
+    def hospeda():
+        bia._partidas()["lbpk_ana"] = {"dono": "ana", "jogadores": [], "atributos": [("SERVER_TYPE", "kartPark"), ("__MAX_PLAYERS", "4")]}
+    antes, bombd.time = bombd.time, type("T", (), {"monotonic": staticmethod(lambda: relogio[0]), "time": staticmethod(time.time)})
+    try:
+        bia = conecta("bia")
+        hospeda()
+        r = [pede(bia, 0), pede(bia, 5, "lbpk_pod"), pede(bia, 10)]
+        confere(r == ["gameNotFound", "gameNotFound", "entra"], f"amigo DEPOIS: recusado ao chegar, entra no 3o pedido, aos 10 s {r}")
+        r = [pede(conecta("bia"), 100), pede(bia, 100)]
+        confere(r == ["gameNotFound", "entra"], f"quem cai e volta (conexao nova) conta de novo; a conexao velha nao {r}")
+        del bia._partidas()["lbpk_ana"]
+        caio = conecta("caio")
+        r = [pede(caio, 200), pede(caio, 205, "lbpk_pod")]
+        hospeda()
+        r.append(pede(caio, 210))
+        confere(r == ["gameNotFound", "gameNotFound", "entra"], f"amigo ANTES (t529-jog4): o tempo ja esperado vale, sem atraso a mais {r}")
+        confere(pede(conecta("ana"), 300) == "entra", "o dono do pod nao espera")
+        bia._partidas()["lbpk_lan_1"] = {"dono": "", "jogadores": [], "atributos": [("__MAX_PLAYERS", "8")]}
+        qp = conecta("dino")
+        confere(pede(qp, 400, "lbpk_lan_1") == "entra" and not getattr(qp, "_pod_desde", None), "Quick Play: entra no 1o pedido, sem relogio")
+        confere(not conecta("eva").tx_joinGame.__func__.__code__.co_names.count("_cedo_demais"), "joinGame (Return to Pod) nao passa pela espera")
+    finally:
+        bombd.time = antes
+
+
+def testa_mesma_sessao() -> None:
+    """t529-queda2: dois jogos no mesmo IP recebem a sessao do ultimo login; o tiquete de cada um diz quem ele e."""
+    print("sessao) dois jogos no mesmo IP, login no mesmo segundo")
+    ctx = bombd.BombdContexto(None, b"", sessoes.Sessoes(), "127.0.0.1")
+    ctx.sessoes.criar("bia", "127.0.0.1")
+    ana = ctx.sessoes.criar("ana", "127.0.0.1")
+    antes, bombd.parse_ticket = bombd.parse_ticket, lambda raw: {"online_id": raw.decode(), "formato": "teste"}
+    try:
+        chaves = {}
+        for nome in ("bia", "ana"):
+            d = bombd.DirectoryHandler.__new__(bombd.DirectoryHandler)
+            d.ctx, d.client_address = ctx, ("127.0.0.1", 0)
+            r = d._start_connect(bombd.Transacao("connect", "startConnect", params=[
+                ("NPTicket", base64.b64encode(nome.encode()).decode()), ("SessionUUID", ana.session_id)]))
+            chaves[nome] = (r.get("username"), d.sessao.chave)
+    finally:
+        bombd.parse_ticket = antes
+    confere(chaves["bia"][0] == "bia" and chaves["ana"][0] == "ana", "cada jogo e o jogador do proprio tiquete")
+    confere(chaves["bia"][1] != chaves["ana"][1], "e cada um leva a sua chave de sessao ao resto do servidor")
+
+
 def main() -> int:
+    testa_mesma_sessao()
+    testa_entrada_cedo()
+    testa_pod()
     srv = S5Falso()
     sim = simserver.SimServer()
     sim.srv = srv
@@ -135,6 +308,16 @@ def main() -> int:
             saida.append(1.0 if at.get("__JOIN_MODE") == "OPEN" else 0.0)
         return saida
     confere(notas() == [1.0], "Quick Play com a sala aberta: a sala esta na lista, com nota acima de 0")
+    reais, at = partidas[JOGO]["jogadores"], partidas[JOGO]["atributos"]
+    partidas[JOGO]["jogadores"] = [(i, f"j{i}", None) for i in range(8)]
+    confere(notas() == [], "sala cheia (8) fica fora da lista")
+    confere(gm.tx_reserveSlotsInGameForGroup(bombd.Transacao("gamemanager", "r", params=[("gamename", JOGO)])).error == "gameFull",
+            "e a reserva nela responde gameFull")
+    partidas[JOGO]["jogadores"] = []
+    confere(notas() == [1.0], "o anfitriao que entra primeiro (sala ainda vazia) acha a propria sala")
+    partidas[JOGO]["jogadores"], partidas[JOGO]["atributos"] = reais, [("__JOIN_MODE", "INVITE_ONLY")]
+    confere(notas() == [], "sala que nao e OPEN fica fora da lista")
+    partidas[JOGO]["atributos"] = at
     avisos = []
 
     class Tcp:   # o "handler" de cada jogador na lista da partida: so registra os avisos do gamemanager
@@ -455,6 +638,68 @@ def main() -> int:
             and len({x[2] for x in v7[:6]}) == 6 and {x[3] for x in v7[:6]} == {"MID"}, "6 CPU, 3 de cada jogador, nomes diferentes")
     grid = [struct.unpack_from(">I", s7.d_grid(), 5 * i)[0] for i in range(12)]
     confere(grid == [u7, u8] + [H(f"online_ai_{i}") for i in range(6)] + [0] * 4, "grid: os 2 jogadores e os 6 CPU")
+    da_vez = s7.race
+    for pista, hoard, liga, quer in ((0x240, 4, "1", (4, "Hoardsmith", "MID")), (0x309, 4, "1", (4, "Sir Hoardelot", "BATTLE")),
+                                     (0x240, 0, "1", (0, "", "")), (0x240, 4, "0", (0, "", ""))):
+        os.environ["LBPK_CPU_HISTORIA"] = liga
+        ev = struct.pack(">17i", 0xC, pista, 8, 1, 1, 1, -1, 2, 4, hoard, 1, 0, 1, 0, 0, 0, 0)       # o do lider na t529-fase5
+        with srv._trava:
+            sim(srv, c7, True, monta(simserver.T_EVENT_SETTINGS, u7, ev))
+            sim._cpus_e_grid(srv, s7)
+        v, inteira = lista(c8)
+        n = len([x for x in v if x[0]])
+        confere(inteira and (n, v[0][2], v[0][3]) == quer, f"historia em grupo: pista {pista:#x}, NumHoard {hoard}, chave {liga} -> {quer}")
+    del os.environ["LBPK_CPU_HISTORIA"]
+    s7.estado, s7.race_state, s7.fim_em = RACE_IN_PROGRESS, simserver.RS_POS, 0.0
+    with srv._trava:
+        for _ in range(3):
+            sim._sim(srv, s7)
+    confere(s7.do_pod and s7.race_state == simserver.RS_POS and s7.voto.estado == 0 and s7.pista == 0x240,
+            "depois da corrida da historia: sem votacao nem troca de pista, a sala espera o lider")
+    with srv._trava:
+        sim(srv, c7, True, monta(simserver.T_EVENT_SETTINGS, u7, ev[:4] + struct.pack(">i", 0x2DE) + ev[8:]))
+    confere(s7.estado < RACE_IN_PROGRESS and s7.pista == 0x2DE, "o lider manda a fase seguinte: a mesma sala prepara a corrida nova")
+    raz = lambda b: struct.unpack_from(">i", b, len(b) - 0x44 + simserver.OFS_RAZAO)[0]
+    s7.estado, s7.race_state = RACE_IN_PROGRESS, simserver.RS_POS
+    n0 = len(srv.enviadas)
+    with srv._trava:
+        sim(srv, c7, True, monta(simserver.T_EVENT_SETTINGS, u7, ev[:simserver.OFS_RAZAO] + struct.pack(">i", 6) + ev[simserver.OFS_RAZAO + 4:]))
+    foi = {x[0] for x in srv.enviadas[n0:]}
+    confere(s7.estado < RACE_IN_PROGRESS and foi == {c7.addr, c8.addr} and raz(s7.race) == 0 and raz(s7.objetos[s7.guid[simserver.OBJ_RACE]][1]) == 0,
+            "Next do lider (motivo 6): vai aos dois e nao fica guardado para quem entrar depois")
+    s7.estado, s7.race_state = RACE_IN_PROGRESS, simserver.RS_POS
+    n0 = len(srv.enviadas)
+    with srv._trava:
+        sim(srv, c7, True, monta(simserver.T_RECOMECA, u7, bytes(4)))
+    foi = [x[0] for x in srv.enviadas[n0:] if x[1] == simserver.T_RECOMECA]
+    confere(foi == [c8.addr] and s7.estado == RACE_IN_PROGRESS and s7.race_state == simserver.RS_NIS and s7.pista == 0x240,
+            "Replay do lider (0x42): vai ao convidado e a sala espera os dois na pista")
+    with srv._trava:
+        sim(srv, c7, True, monta(simserver.T_EVENT_PRONTO, u7, struct.pack(">I", u7)))
+        sim._sim(srv, s7)
+        so_um = s7.race_state
+        s7.espera_desde -= 3600                                  # um dos dois saiu da cadeira por uma hora, com o jogo aberto
+        for _ in range(3):
+            sim._sim(srv, s7)
+        so_um = max(so_um, s7.race_state, key=lambda x: x != simserver.RS_NIS)
+        sim(srv, c8, True, monta(simserver.T_EVENT_PRONTO, u8, struct.pack(">I", u8)))
+        sim._sim(srv, s7)
+    confere((so_um, s7.race_state) == (simserver.RS_NIS, simserver.RS_RACING), "depois do Replay a largada so sai com os dois prontos, sem prazo (t529-save1)")
+    c9 = conexao(9, "caio")                                      # quem cai no meio da conversa nao prende os outros
+    c9.jogo = "cpu_1"
+    srv.conexoes[c9.addr] = c9
+    with srv._trava:
+        s7.membros.append(c9)
+        s7.race_state = simserver.RS_NIS
+        s7.flags.update({c7.addr: F_EVENT, c8.addr: F_EVENT, c9.addr: 0})
+        s7.espera_desde = time.monotonic() - 3600
+        sim._sim(srv, s7)
+        presa = s7.race_state
+        srv._remove(c9, "teste: caiu na conversa")
+        sim._sim(srv, s7)
+    confere((presa, s7.race_state) == (simserver.RS_NIS, simserver.RS_RACING), "pod: so espera quem esta ligado; quem cai sai e a largada segue")
+    s7.do_pod, s7.race, s7.perfil_cpu = False, da_vez, ""
+    sim._cpus_e_grid(srv, s7)
     s7.estado, s7.race_state = RACE_IN_PROGRESS, RS_RACING
     k0, k1 = H("online_ai_0"), H("online_ai_1")
     with srv._trava:

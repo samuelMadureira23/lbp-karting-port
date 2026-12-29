@@ -318,8 +318,15 @@ class _Handler(socketserver.BaseRequestHandler):
             sess = ctx.sessoes.criar(nome or "anonimo", self.client_address[0])
             log.warning("startConnect sem sessao do PlayerConnect conhecida (SessionUUID=%r): criei %s para %r",
                         t.get("SessionUUID"), sess.session_id, sess.username)
-        elif nome and ctx.estrito and nome.lower() != sess.username.lower():
-            return t.reply_error("ticketMismatch")
+        elif nome and nome.lower() != sess.username.lower():
+            if ctx.estrito:
+                return t.reply_error("ticketMismatch")
+            # Dois jogos no mesmo IP com login no mesmo segundo: o PlayerConnect acha a sessao pelo IP (ultimo_por_ip) e da a do outro.
+            # Os dois viravam um jogador so e um derrubava o outro (t529-queda2, 28/12). Quem diz quem ele e, e o tiquete.
+            ip = self.client_address[0]
+            certa = ctx.sessoes.por_nome(nome, ip) or ctx.sessoes.criar(nome, ip)
+            log.info("startConnect: a sessao e de %s e o tiquete e de %s; vale o tiquete", sess.username, nome)
+            sess = certa
         self.sessao, self.estado = sess, "timeSyncRequest"
         ctx.eventos.append(f"startConnect:{sess.username}:{tk.get('formato', 'sem tiquete')}")
         svc = ctx.servico(self.servico_nome)
@@ -358,6 +365,20 @@ MM_CONFIG = (
     # O valor do PossibleValue e o TEXTO do elemento (o parser func_001A6BF8 so le o atributo default).
     '<AdvancedFilter name="__JOIN_MODE" weight="1.0"><PossibleValue default="true">OPEN</PossibleValue></AdvancedFilter>'
 ).encode()
+
+
+# Grupo de pod (docs/ONLINE_POD.md): o jogo hospeda a sala com SERVER_TYPE=kartPark. O nome e o comum, lbpk_<dono>: quem entra
+# sabe o nome do dono (PORT_POD_JUNTO). Ate 4 jogadores (POD_Player01..04_Placer).
+
+
+# t529-jog5/jog6: o convidado que pede a sala no instante em que o pod dele acaba de carregar fica preso em "entrando" (a tela de carga
+# ainda esta sumindo e o jogo nao abre outra). Ate a sala valer para ele passam POD_ESPERA_S desde o 1o pedido da conexao; o jogo repete de
+# 5 em 5 s, alternando lbpk_<dono> e lbpk_pod, entao o pedido que vale e o 3o, aos 10 s: qualquer valor entre 5 e 10 da no mesmo.
+POD_ESPERA_S = 8.0
+
+
+def e_pod(partida: dict) -> bool:
+    return dict(partida.get("atributos") or []).get("SERVER_TYPE") == "kartPark"
 
 
 class GameManagerHandler(_Handler):
@@ -448,7 +469,8 @@ class GameManagerHandler(_Handler):
         # dela no MM_CONFIG dava 0, o jogo nao escolhia nenhuma e chamava um vtable nulo (NULL_CALL lr=0x001A9190, queda do
         # anfitriao em 28/12 21:12, docs/ONLINE_MAPA.md §2.19). Lista vazia so da o aviso "matchmaking failed" (o4t).
         todos = self._partidas() if ctx.gameserver is not None else {}
-        jogos = {n: j for n, j in todos.items() if not self._fechada(n) and dict(j["atributos"]).get("__JOIN_MODE") == "OPEN"}
+        jogos = {n: j for n, j in todos.items() if not self._fechada(n) and not self._cheia(n)
+                 and not e_pod(j) and dict(j["atributos"]).get("__JOIN_MODE") == "OPEN"}
         cab = (struct.pack(">II", len(jogos), 0) + self._s(ctx.cluster_uuid) + self._s(ctx.anuncia_para(self.client_address[0]))
                + self._s(str(svc["porta"])) + self._s(svc["uuid"]))
         lista = b""
@@ -466,14 +488,37 @@ class GameManagerHandler(_Handler):
         host = getattr(self.ctx.gameserver, "ao_host", None)
         return hasattr(host, "aberta") and not host.aberta(jogo)
 
+    def _cheia(self, jogo: str) -> bool:
+        p = self._partidas().get(jogo) or {}
+        vagas = str(dict(p.get("atributos") or []).get("__MAX_PLAYERS", "8"))
+        return len(p.get("jogadores") or []) >= (int(vagas) if vagas.isdigit() else 8)
+
+    def _cedo_demais(self, jogo: str) -> bool:
+        """O convidado acabou de chegar ao pod dele? So vale para sala de pod; o relogio e por conexao (quem cai e volta conta de novo)."""
+        p = self._partidas().get(jogo)
+        if p is not None and not e_pod(p):
+            return False
+        agora = time.monotonic()
+        self._pod_desde = getattr(self, "_pod_desde", None) or agora      # conta tambem o pedido feito antes de o pod existir
+        falta = POD_ESPERA_S - (agora - self._pod_desde)
+        if p is None or falta <= 0 or (self.sessao and p["dono"] == self.sessao.username):
+            return False
+        log.info("reserva em %s cedo demais (faltam %.1f s): gameNotFound, o jogo pede de novo", jogo, falta)
+        return True
+
     def tx_reserveSlotsInGameForGroup(self, t: Transacao) -> Transacao:
-        if t.get("gamename") not in self._partidas():
+        cedo = self._cedo_demais(t.get("gamename"))
+        if cedo or t.get("gamename") not in self._partidas():
             return t.reply_error("gameNotFound")
-        if self._fechada(t.get("gamename")):
+        if self._fechada(t.get("gamename")) or self._cheia(t.get("gamename")):
             return t.reply_error("gameFull")
         chave = uuid.uuid4().hex[:16]
         self.ctx.eventos.append(f"reserva:{t.get('username')}")
         return t.reply(reservationKey=chave)
+
+    def _porta(self, jogo: str) -> int:
+        gs = self.ctx.gameserver
+        return getattr(gs, "porta_pod", None) or gs.endereco[1] if e_pod(self._partidas()[jogo]) else gs.endereco[1]
 
     def tx_joinGame(self, t: Transacao) -> Transacao | list:
         gs = self.ctx.gameserver
@@ -489,16 +534,23 @@ class GameManagerHandler(_Handler):
         # joinGameCompleted vai pela TCP deste gamemanager quando o cliente terminar o RUDP (startConnect+timeSync no S5)
         gs.ao_pronto[sid] = lambda c, h=self, n=nome, j=jogo: h._join_completo(n, j, c)
         self.ctx.eventos.append(f"joinGame:{nome}")
-        return t.reply(listenIP=self.ctx.anuncia_para(self.client_address[0]), listenPort=gs.endereco[1], hashSalt=salt, sessionId=sid)
+        return t.reply(listenIP=self.ctx.anuncia_para(self.client_address[0]), listenPort=self._porta(jogo), hashSalt=salt, sessionId=sid)
 
     # hostGame (RE func_00196C90, estado DoRequestGameHostInfo): guest, attributesCount, attributes. Resposta como a do
     # joinGame (o S5); a partida entra na lista com o jogador como dono e primeiro da playerlist.
+    # O Karting manda a memoria do objeto (visto na t529-um1): u32 vtable e, por atributo, 0x44 B = u32 vtable, char nome[32], char valor[32];
+    # quantos, so em attributesCount. O outro formato (contagem e strings com tamanho) e o das respostas.
     @staticmethod
-    def _le_atributos(b64):
+    def _le_atributos(b64, quantos=0):
         try:
             b = base64.b64decode(b64 or "")
         except ValueError:
             return []
+        if len(b) >= 4 + 0x44 and struct.unpack_from(">I", b, 0)[0] > 32:
+            t = lambda p: b[p:p + 32].split(bytes(1))[0].decode("latin-1")
+            quantos = int(quantos) if str(quantos or "").isdigit() else 0
+            regs = [(t(p + 4), t(p + 36)) for p in range(4, 4 + 0x44 * min(quantos, 32), 0x44) if p + 0x44 <= len(b)]
+            return [r for r in regs if r[0]]
         out, pos = [], 4
         try:
             n = struct.unpack_from(">I", b, 0)[0] if len(b) >= 4 else 0
@@ -518,11 +570,13 @@ class GameManagerHandler(_Handler):
         if gs is None or not self.sessao:
             return t.reply_error("noGameServer")
         nome = self.sessao.username
-        attrs = self._le_atributos(t.get("attributes"))
+        attrs = self._le_atributos(t.get("attributes"), t.get("attributesCount"))
         log.info("hostGame de %s: attributesCount=%s atributos=%s (bruto %s)", nome, t.get("attributesCount"), attrs,
                  (t.get("attributes") or "")[:120])
         jogo = f"lbpk_{nome}"[:0x1F]
         base = dict(self.JOGO_ATRIBUTOS)
+        if dict(attrs).get("SERVER_TYPE") == "kartPark":
+            base["__MAX_PLAYERS"] = "4"
         base.update(dict(attrs))
         self._partidas()[jogo] = {"dono": nome, "atributos": list(base.items()), "jogadores": []}
         sid = int.from_bytes(os.urandom(4), "big") & 0x7FFFFFFF
@@ -530,7 +584,7 @@ class GameManagerHandler(_Handler):
         gs.registra(sid, salt)
         gs.ao_pronto[sid] = lambda c, h=self, n=nome, j=jogo: h._join_completo(n, j, c)
         self.ctx.eventos.append(f"hostGame:{nome}")
-        return t.reply(listenIP=self.ctx.anuncia_para(self.client_address[0]), listenPort=gs.endereco[1], hashSalt=salt, sessionId=sid,
+        return t.reply(listenIP=self.ctx.anuncia_para(self.client_address[0]), listenPort=self._porta(jogo), hashSalt=salt, sessionId=sid,
                        gamename=jogo)
 
     # playerlist (RE func_00197814 -> func_0019B630 por entrada): entradas de 0x34 B big-endian: +0 u32 playerid,
@@ -567,6 +621,7 @@ class GameManagerHandler(_Handler):
         if conexao is not None:
             conexao.jogo = jogo   # o S5 repassa por partida (e o 0xFE vai ao dono)
             conexao.jogador = uid
+            conexao.sala_pod = e_pod(p)
             conexao.dono = (p["dono"] == nome)
         lista = b"".join(self._entrada_jogador(u, u, n) for (u, n, _h) in p["jogadores"])
         ev = Transacao("gamemanager", "joinGameCompleted", self._prox_id(), REQUEST,
@@ -643,6 +698,7 @@ class MatchmakingHandler(_Handler):
     """S4 (T-234): handshake `connect` + getConfigFile; beginMatchmaking/cancelMatchmaking ainda respondem vazio."""
     servico_nome = "matchmaking"
     vazio_se_desconhecido = True
+    SALA = GameManagerHandler.JOGO_NOME
 
     def tx_getConfigFile(self, t: Transacao) -> Transacao:
         return t.reply(configFile=base64.b64encode(MM_CONFIG).decode(), configFileSize=len(MM_CONFIG),
@@ -650,7 +706,7 @@ class MatchmakingHandler(_Handler):
 
     # T-267: jogar uma fase com Online Play pede matchmaking:beginMatchmaking (filtros DIFFICULTY_SETTING, MODE_TYPE,
     # SPEED_CLASS, TRACK_GROUP, TRACK_CREATIONID; RE func_006374A8). O servidor escolhe: aviso matchmakingBegin
-    # (matchmakingBeginTime) e, havendo partida hospedada por OUTRO jogador, requestJoinGame (name, host_uuid,
+    # (matchmakingBeginTime) e, havendo partida hospedada por OUTRO jogador, requestJoinGame (gameName, host_uuid,
     # host_cluster_uuid, host_ip, host_port, reservationKey; strings EBOOT 0x11686b0..0x11687c0). Sem partida o cliente
     # decide sozinho (esperado: hospedar, gamemanager:hostGame) [I].
     def _aviso(self, metodo: str, params: list) -> None:
@@ -667,13 +723,28 @@ class MatchmakingHandler(_Handler):
         ctx.eventos.append(f"beginMatchmaking:{nome}")
         out = [t.reply()]
         partidas = getattr(ctx, "partidas", None) or {}
-        alvo = next((j for j, p in partidas.items() if p.get("dono") and p["dono"] != nome), None)
+        alvo = next((j for j, p in partidas.items() if p.get("dono") and p["dono"] != nome and not e_pod(p)), None)
+        # T-529: o lider de um pod escolheu a fase no computador. Os filtros so trazem __JOIN_MODE e __IS_RANKED (t529-fase1): a pista ele diz
+        # depois, ja na sala (EventSettings). Vai para a sala do servidor; o grupo ele mesmo chama (0x48).
+        pod = next((p for p in partidas.values() if e_pod(p) and p.get("dono") == nome), None)
+        if alvo is None and pod and self.SALA in partidas:
+            alvo = self.SALA
+            host = getattr(ctx.gameserver, "ao_host", None)
+            if hasattr(host, "grupo"):
+                host.grupo[alvo] = max(1, len(pod["jogadores"]))     # a corrida espera o grupo, nao um numero fixo
+            ctx.lideres_de_pod = getattr(ctx, "lideres_de_pod", set()) | {nome}
+        elif alvo is None and nome in getattr(ctx, "lideres_de_pod", ()) and any(x[1] == nome for x in partidas.get(self.SALA, {}).get("jogadores", ())):
+            # t529-volta3: "Return to Pod" do lider, ainda na sala da corrida, e o MESMO pedido. A sala do pod acabou quando os dois foram para a
+            # corrida; sem resposta o Play da fase seguinte nao faz nada. Ganha um pod novo com o mesmo nome; o grupo ele chama (0x48).
+            alvo = f"lbpk_{nome}"[:0x1F]
+            partidas[alvo] = {"dono": nome, "jogadores": [], "atributos": list({**dict(GameManagerHandler.JOGO_ATRIBUTOS),
+                                                                                 "__MAX_PLAYERS": "4", "SERVER_TYPE": "kartPark"}.items())}
         gm = ctx.servico("gamemanager")
 
         def depois():
             self._aviso("matchmakingBegin", [("matchmakingBeginTime", str(server_time()))])
             if alvo:
-                self._aviso("requestJoinGame", [("name", alvo), ("host_uuid", gm["uuid"]),
+                self._aviso("requestJoinGame", [("gameName", alvo), ("host_uuid", gm["uuid"]),
                                                 ("host_cluster_uuid", ctx.cluster_uuid), ("host_ip", ctx.anuncia_para(self.client_address[0])),
                                                 ("host_port", str(gm["porta"])),
                                                 ("reservationKey", uuid.uuid4().hex[:16])])

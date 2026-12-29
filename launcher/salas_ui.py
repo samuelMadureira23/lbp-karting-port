@@ -1,4 +1,5 @@
-"""T-522: a janela ONLINE do launcher: procurar salas, criar sala e, de reserva, entrar por IP. A logica esta em salas.py."""
+"""T-522/T-529: a janela ONLINE do launcher. O principal e jogar juntos no pod (criar a sala ou entrar numa da lista); o Quick
+Play e o IP a mao ficam em Outras opcoes. A logica esta em salas.py."""
 import tkinter as tk
 from tkinter import ttk
 
@@ -11,10 +12,14 @@ SEM_REDE = "Radmin VPN desligado. Ligue o Radmin e entre na mesma rede do seu am
 APELIDO = "Seu apelido"
 NICK_RUIM = "Apelido: de 3 a 16 letras, números, - ou _, começando por letra."
 NICK_IGUAL = "Seu apelido é igual ao de quem criou a sala. Troque o seu."
-B_PROCURAR, B_CRIAR, B_IP = "Procurar salas", "Criar sala", "Entrar por IP"
+T_POD, T_LISTA, B_CRIAR = "Jogar juntos no pod", "Salas dos amigos", "Criar sala"
+B_MAIS, B_MENOS = "Outras opções", "Menos opções"
+T_QUICK, B_CRIAR_QUICK, B_IP = "Quick Play", "Criar sala Quick Play", "Entrar por IP"
 B_ENTRAR, B_ENTRAR_IP, B_FECHAR = "Entrar na sala", "Entrar", "Fechar"
-COLUNAS = (("nome", "Anfitrião", 170), ("jogadores", "Jogadores", 90), ("versao", "Versão", 120), ("situacao", "Situação", 170))
-D_CRIAR = "Seu PC vira o anfitrião e a sala aparece na lista dos seus amigos. Se o Windows perguntar pelo Python, permita também em redes públicas."
+COLUNAS = (("nome", "Anfitrião", 150), ("modo", "Onde", 90), ("jogadores", "Jogadores", 80), ("versao", "Versão", 110),
+           ("situacao", "Situação", 160))
+MODO = {"pod": "Pod", "quick": "Quick Play"}
+D_CRIAR = "Vocês se encontram no seu pod, e você escolhe a fase no computador. A sala aparece na lista dos seus amigos. Se o Windows perguntar pelo Python, permita também em redes públicas."
 B_CPU = "Karts do computador"
 D_CPU = "A corrida fecha 30 segundos depois do primeiro kart a chegar, mesmo se for do computador."
 B_PISTA, SORTEADA, NENHUM, B_NIVEL = "Pista", "Sorteada", "Nenhum", "Nível"
@@ -23,23 +28,36 @@ D_SEM_SERVIDOR = "Este pacote não inclui o servidor para hospedar partidas."
 D_SEM_RADMIN = "Para criar sala, ligue o Radmin VPN e abra esta janela de novo."
 D_IP = "Só se a sala não aparecer na lista: digite o IP de quem criou a sala."
 PROCURANDO = "Procurando salas…"
+D_QUICK = "Sem se encontrar no pod: cada um entra pelo computador do pod > Community > Quick Play, e a pista é a daqui."
+SEM_POD = "O jogo deste PC ainda não sabe juntar vocês no pod. Atualize o port e prepare o jogo de novo. Até lá, use o Quick Play em Outras opções."
 NENHUMA = "Nenhuma sala ainda. Peça para o amigo clicar em ONLINE > Criar sala. Se o Windows perguntar sobre a rede, permita o acesso."
 ESCOLHA = "Clique numa sala para escolher."
 LARGOU = "Essa corrida já largou. Espere a sala abrir de novo."
 CHEIA = "Essa sala está cheia."
 IP_RUIM = "Use um IP da rede local ou do Radmin."
 NO_JOGO = "No jogo: computador do pod > Community > Quick Play. Entrem juntos: a corrida larga 15 segundos depois que os dois estiverem prontos."
-SITUACOES = ("Aberta", "Abrindo", "Já largou", "Cheia", "Outra versão: atualizem")
-TEXTOS = (TITULO, RADMIN, SEM_REDE, APELIDO, NICK_RUIM, NICK_IGUAL, B_PROCURAR, B_CRIAR, B_IP, B_ENTRAR, B_ENTRAR_IP,
+NO_POD_CRIAR = "No jogo: espere no seu pod. Quando o seu amigo aparecer, vá ao computador > Story e escolha a fase. Ele vai junto. A sala espera 10 minutos; se ele demorar mais, feche o jogo e crie outra. Depois da corrida, escolha Return to Pod: o Replay ainda trava os dois jogos."
+SEM_COPIA = "Não deu para copiar seu save antes de abrir o jogo."
+NO_POD_ENTRAR = "No jogo: espere no seu pod, sem abrir o computador. Você passa sozinho para o pod do seu amigo, e quem escolhe a fase é ele."
+SITUACOES = ("Aberta", "Abrindo", "Já largou", "Cheia", "Outra versão: atualizem", "Seu jogo é antigo")
+TEXTOS = (TITULO, RADMIN, SEM_REDE, APELIDO, NICK_RUIM, NICK_IGUAL, T_POD, T_LISTA, B_CRIAR, B_MAIS, B_MENOS, T_QUICK,
+          B_CRIAR_QUICK, B_IP, D_QUICK, SEM_POD, SEM_COPIA, NO_POD_CRIAR, NO_POD_ENTRAR, *MODO.values(), B_ENTRAR, B_ENTRAR_IP,
           B_FECHAR, D_CRIAR, B_CPU, D_CPU, B_PISTA, SORTEADA, NENHUM, D_PISTA, B_NIVEL, *(n[0] for n in salas.NIVEIS), D_SEM_SERVIDOR, D_SEM_RADMIN, D_IP, PROCURANDO, NENHUMA, ESCOLHA, LARGOU, CHEIA, IP_RUIM, NO_JOGO,
           *(c[1] for c in COLUNAS), *SITUACOES)
 RELER_MS = 500
 ESPERA_VAZIA = 6                       # leituras antes de dizer que nao ha sala (3 s)
 
 
+def no_jogo(sala):
+    """O que fazer depois que o jogo abre. sala = (acao, ip, opcoes), como o launcher guarda."""
+    if sala[2].get("pod"):
+        return NO_POD_CRIAR
+    return NO_POD_ENTRAR if sala[2].get("dono") else NO_JOGO
+
+
 class JanelaOnline(tk.Toplevel):
-    """`jogar(acao, ip, nick, opcoes)` abre o jogo; acao = 'criar' ou 'entrar'; opcoes = o que foi escolhido no Criar sala
-    (cpus, pista, nivel: os nomes de salas.ambiente_da_sala)."""
+    """`jogar(acao, ip, nick, opcoes)` abre o jogo; acao = 'criar' ou 'entrar'. Opcoes de quem cria: pod=True ou
+    o que foi escolhido no Quick Play (os nomes de salas.ambiente_da_sala); de quem entra num pod: dono = apelido do anfitriao."""
 
     def __init__(self, app, t, S, jogar, busca=None, ips=None):
         super().__init__(app)
@@ -51,19 +69,22 @@ class JanelaOnline(tk.Toplevel):
         self.resizable(False, False)
         self.vistas, self.voltas, self._job = [], 0, None
         self.minha = salas.minha_versao()
+        self.tem_pod = salas.tem_pod(app.st)
         self.ip_sala = (salas.redes(ips) or [""])[0]
         pad, larg = S(24), S(590)
 
         def texto(parent, txt, cor=app.MUTED, fonte=("Segoe UI", 10), **kw):
             return tk.Label(parent, text=t(txt), bg=app.BG, fg=cor, font=fonte, wraplength=larg, justify="left", anchor="w", **kw)
 
-        def titulo(txt):
-            tk.Frame(self, bg=app.LINE, height=1).pack(fill="x", padx=pad, pady=(S(12), S(8)))
-            texto(self, txt, app.GOLD, ("Segoe UI Black", 13)).pack(fill="x", padx=pad)
+        def titulo(txt, dono=self):
+            tk.Frame(dono, bg=app.LINE, height=1).pack(fill="x", padx=pad, pady=(S(12), S(8)))
+            texto(dono, txt, app.GOLD, ("Segoe UI Black", 13)).pack(fill="x", padx=pad)
 
         rodape = tk.Frame(self, bg=app.BG)
         rodape.pack(side="bottom", fill="x", padx=pad, pady=(S(6), S(14)))
         ttk.Button(rodape, text=t(B_FECHAR), command=self.fechar).pack(side="right")
+        self.mais_btn = ttk.Button(rodape, text=t(B_MAIS), command=self.mais)
+        self.mais_btn.pack(side="left")
 
         topo = tk.Frame(self, bg=app.BG)
         topo.pack(fill="x", padx=pad, pady=(S(14), S(6)))
@@ -73,7 +94,25 @@ class JanelaOnline(tk.Toplevel):
         self.nick_ent.pack(side="left", padx=(S(10), 0))
         texto(self, RADMIN if self.ip_sala else SEM_REDE, app.FG if self.ip_sala else "#ffb36b").pack(fill="x", padx=pad)
 
-        titulo(B_PROCURAR)
+        pode = salas.pode_criar()
+
+        def linha_de_criar(dono, botao, txt, estilo, comando, liga=True):
+            linha = tk.Frame(dono, bg=app.BG)
+            linha.pack(fill="x", padx=pad)
+            b = ttk.Button(linha, text=t(botao), style=estilo, command=comando)
+            b.pack(side="right")
+            if not (pode and self.ip_sala and liga):
+                b.state(["disabled"])
+            d = texto(linha, D_SEM_SERVIDOR if not pode else D_SEM_RADMIN if not self.ip_sala else txt,
+                      app.MUTED if liga else "#ffb36b")
+            d.configure(wraplength=S(420))
+            d.pack(side="left", fill="x", expand=True)
+            return b
+
+        titulo(T_POD)
+        self.criar_btn = linha_de_criar(self, B_CRIAR, D_CRIAR if self.tem_pod else SEM_POD, "Gold.TButton", self.criar, self.tem_pod)
+
+        titulo(T_LISTA)
         st = ttk.Style(self)
         st.configure("Salas.Treeview", background=app.BG2, fieldbackground=app.BG2, foreground=app.FG, borderwidth=0,
                      rowheight=S(26), font=("Segoe UI", 10))
@@ -95,20 +134,11 @@ class JanelaOnline(tk.Toplevel):
         self.estado = tk.Label(linha, text=t(PROCURANDO), bg=app.BG, fg=app.MUTED, font=("Segoe UI", 10), wraplength=S(420),
                                justify="left", anchor="nw", height=3)
         self.estado.pack(side="left", fill="x", expand=True)
-        texto(self, NO_JOGO, app.FG).pack(fill="x", padx=pad, pady=(S(4), 0))       # o passo que mais confunde: junto do botao
 
-        titulo(B_CRIAR)
-        linha = tk.Frame(self, bg=app.BG)
-        linha.pack(fill="x", padx=pad)
-        pode = salas.pode_criar()
-        self.criar_btn = ttk.Button(linha, text=t(B_CRIAR), style="Gold.TButton", command=self.criar)
-        self.criar_btn.pack(side="right")
-        if not (pode and self.ip_sala):
-            self.criar_btn.state(["disabled"])
-        d = texto(linha, D_SEM_SERVIDOR if not pode else D_CRIAR if self.ip_sala else D_SEM_RADMIN)
-        d.configure(wraplength=S(420))
-        d.pack(side="left", fill="x", expand=True)
-        grade = tk.Frame(self, bg=app.BG)
+        extra = self.extra = tk.Frame(self, bg=app.BG)                     # fechado ate o Outras opcoes
+        titulo(T_QUICK, extra)
+        self.quick_btn = linha_de_criar(extra, B_CRIAR_QUICK, D_QUICK, "TButton", self.criar_quick)
+        grade = tk.Frame(extra, bg=app.BG)
         grade.pack(fill="x", padx=pad, pady=(S(6), 0))
         grade.columnconfigure(2, weight=1)
 
@@ -131,8 +161,8 @@ class JanelaOnline(tk.Toplevel):
         niveis = sorted(((t(n), v if v != "MID" else "") for n, v in salas.NIVEIS), key=lambda x: x[1] != "")
         self.nivel_cb = escolha(B_NIVEL, niveis, 14) if salas.NIVEL_NA_TELA else None
 
-        titulo(B_IP)
-        linha = tk.Frame(self, bg=app.BG)
+        titulo(B_IP, extra)
+        linha = tk.Frame(extra, bg=app.BG)
         linha.pack(fill="x", padx=pad)
         ttk.Button(linha, text=t(B_ENTRAR_IP), command=self.entrar_ip).pack(side="right")
         self.ip = tk.StringVar(value=app.vals[salas.K_IP].strip())
@@ -162,7 +192,7 @@ class JanelaOnline(tk.Toplevel):
 
     def botao(self):
         s = self.escolhida()
-        self.entrar_btn.state(["!disabled"] if s and salas.situacao(s, self.minha)[1] else ["disabled"])
+        self.entrar_btn.state(["!disabled"] if s and salas.situacao(s, self.minha, self.tem_pod)[1] else ["disabled"])
 
     def reler(self):
         self._job = None
@@ -173,8 +203,8 @@ class JanelaOnline(tk.Toplevel):
             if velho not in ids:
                 self.lista.delete(velho)
         for i, s in enumerate(self.vistas):
-            txt, pode = salas.situacao(s, self.minha)
-            v = (s["nome"], f"{s['jogadores']}/{s['maximo']}", s["versao"] or "?", self.t(txt))
+            txt, pode = salas.situacao(s, self.minha, self.tem_pod)
+            v = (s["nome"], self.t(MODO[s["modo"]]), f"{s['jogadores']}/{s['maximo']}", s["versao"] or "?", self.t(txt))
             tags = () if pode else ("fechada",)
             if self.lista.exists(s["id"]):
                 self.lista.item(s["id"], values=v, tags=tags)
@@ -197,7 +227,22 @@ class JanelaOnline(tk.Toplevel):
             return ESCOLHA
         if s["estado"] == "corrida":
             return LARGOU
-        return CHEIA if s["jogadores"] >= s["maximo"] else ""
+        if s["jogadores"] >= s["maximo"]:
+            return CHEIA
+        return "" if s["modo"] != "pod" or self.tem_pod else SEM_POD
+
+    def mais(self):
+        """Abre ou fecha as opcoes de reserva (Quick Play e IP)."""
+        aberto = bool(self.extra.winfo_manager())
+        if aberto:
+            self.extra.pack_forget()
+        else:
+            self.extra.pack(fill="x", before=self.msg)
+        self.mais_btn.configure(text=self.t(B_MAIS if aberto else B_MENOS))
+        self.update_idletasks()                                # a janela cresceu: sobe se passar do fim da tela
+        y = min(self.winfo_rooty(), self.winfo_screenheight() - self.winfo_reqheight() - 90)
+        if y < self.winfo_rooty():
+            self.geometry(f"+{self.winfo_x()}+{max(0, y)}")
 
     # ------------------------------------------------------------ botoes
     def erro(self, txt):
@@ -220,8 +265,8 @@ class JanelaOnline(tk.Toplevel):
 
     def entrar_sala(self):
         s = self.escolhida()
-        if s and salas.situacao(s, self.minha)[1]:
-            self.vai("entrar", s["ip"], s["nome"])
+        if s and salas.situacao(s, self.minha, self.tem_pod)[1]:
+            self.vai("entrar", s["ip"], s["nome"], {"dono": s["nome"]} if s["modo"] == "pod" else {"quick": True})
 
     def entrar_ip(self):
         ip = self.ip.get().strip()
@@ -231,6 +276,10 @@ class JanelaOnline(tk.Toplevel):
         self.vai("entrar", ip)
 
     def criar(self):
+        if self.ip_sala:
+            self.vai("criar", self.ip_sala, opcoes={"pod": True})
+
+    def criar_quick(self):
         if self.ip_sala:
             todas = {"cpus": self.cpu_cb.valor(), "pista": self.pista_cb.valor(), "nivel": self.nivel_cb.valor() if self.nivel_cb else ""}
             self.vai("criar", self.ip_sala, opcoes={k: v for k, v in todas.items() if v})
