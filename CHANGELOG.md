@@ -2,6 +2,18 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp21 (experimental)
+
+**EN**
+- **Stretched confetti and sparks fixed:** in v0.1.1-exp18, exp19 and exp20, the confetti on the podium was drawn as long streaks across the screen. During play, sparks and debris from an explosion could do the same. This was our bug, not a problem with your graphics card. They are back to normal: we turned off one of the performance changes that came in v0.1.1-exp18.
+- **If you already play v0.1.1-exp20, you do not need to press PREPARE again.** Coming from any other version, press PREPARE: the launcher rebuilds the game on your PC. Your save and settings are kept.
+- Everything else is the same as in v0.1.1-exp20, with the same known issues.
+
+**PT**
+- **Confetes e faíscas esticados, corrigido:** nas versões v0.1.1-exp18, exp19 e exp20, os confetes do pódio apareciam como riscos compridos atravessando a tela. Durante o jogo, as faíscas e os pedaços de uma explosão podiam fazer o mesmo. Era um defeito nosso, não da sua placa de vídeo. Voltaram ao normal: desligamos uma das mudanças de desempenho que entraram na v0.1.1-exp18.
+- **Se você já joga a v0.1.1-exp20, não precisa apertar PREPARAR de novo.** Vindo de qualquer outra versão, aperte PREPARAR: o launcher monta o jogo outra vez no seu PC. O save e os ajustes ficam.
+- O resto é igual ao da v0.1.1-exp20, com os mesmos problemas conhecidos.
+
 ## v0.1.1-exp20 (experimental)
 
 **EN**
