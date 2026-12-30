@@ -2,6 +2,30 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp19 (experimental)
+
+**EN**
+- **Online, Replay after a group race:** it used to freeze both games. Now, when whoever created the room picks **Replay**, you both race the same level again.
+  - Whoever creates the room needs this version, because the fix runs on that PC. It is best if you both update.
+  - We tested it four times, on two levels, on a single PC, with two copies of the game open. Two of those had a simulated bad network. We have not tried it on two PCs, with 3 or 4 players, or inside a battle. Please tell us how it went.
+- **Online, several levels in a row:** on a single PC, with two copies of the game, the group played 5 levels in a row, one of them a battle, without closing the game.
+- **Online, your friend has not shown up:** the launcher's main screen now tells you the likely reason: the tutorial is not finished, a port is closed, the other PC does not answer, or Windows Firewall is blocking Python. It only tells you; it does not change anything in Windows.
+- **DualSense over Bluetooth:** the launcher's controls screen misread its buttons. This version has a fix, tested only with simulated controller data, not with a real controller.
+- If you already play v0.1.1-exp18, you do not need to press PREPARE again. Coming from an older version, press PREPARE: the launcher rebuilds the game on your PC. Your save and settings are kept.
+- Known issue: if either of you closes the game midway, whether it is the friend or whoever created the room, that player cannot get back into the group. To race together again, you both need to close the game and open the room again.
+- The game itself is the same as in v0.1.1-exp18, and its other known issues are still there.
+
+**PT**
+- **Online, Replay depois da corrida em grupo:** ele travava os dois jogos. Agora, quando quem criou a sala escolhe **Replay**, os dois correm a mesma fase de novo.
+  - Quem cria a sala precisa desta versão, porque o conserto roda no PC dele. O melhor é os dois atualizarem.
+  - Testamos quatro vezes, em duas fases, em um PC só, com dois jogos abertos. Duas foram com a rede ruim simulada. Em dois PCs, com 3 ou 4 jogadores ou dentro de uma batalha ainda não. Conte como foi.
+- **Online, várias fases seguidas:** em um PC só, com dois jogos, o grupo jogou 5 fases seguidas, uma delas uma batalha, sem fechar o jogo.
+- **Online, o amigo não aparece:** a tela inicial do launcher agora diz o motivo provável: tutorial não terminado, porta fechada, o outro PC sem resposta ou o Firewall do Windows bloqueando o Python. Ele só avisa: não muda nada no Windows.
+- **DualSense por Bluetooth:** a tela de controles do launcher lia errado os botões dele. Esta versão traz um conserto, testado só com dados simulados do controle, não com um controle de verdade.
+- Se você já joga a v0.1.1-exp18, não precisa apertar PREPARAR de novo. Se vem de uma versão mais antiga, aperte PREPARAR: o launcher monta o jogo outra vez no seu PC. O save e os ajustes ficam.
+- Problema conhecido: se um dos dois fechar o jogo no meio, seja o amigo ou quem criou a sala, ele não consegue voltar para o grupo. Para correr juntos de novo, os dois precisam fechar o jogo e abrir a sala outra vez.
+- O jogo em si é igual ao da v0.1.1-exp18, com os outros problemas conhecidos dela.
+
 ## v0.1.1-exp18 (experimental)
 
 **EN**

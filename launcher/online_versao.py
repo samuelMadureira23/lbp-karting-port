@@ -35,6 +35,13 @@ def endereco(vals):
     return ip if core.valid_lan_ip(ip) else ""
 
 
+def _passo(x):
+    """T-537: ate onde o amigo chegou, como o servidor viu; {} nas versoes antigas."""
+    if x.get("passo") not in ("launcher", "jogo", "entrando", "pod"):
+        return {}
+    return {"passo": x["passo"], "ha": min(max(int(x.get("ha") or 0), 0), 86400)}
+
+
 def pergunta(ip, nick="", porta=PORTA, limite=LIMITE_S):
     """{'estado': 'ok', 'minha', 'dele', 'amigos', 'sala'} ou {'estado': 'sem_resposta' | 'antiga' | 'sem_regra'}."""
     r = _regra()
@@ -46,15 +53,18 @@ def pergunta(ip, nick="", porta=PORTA, limite=LIMITE_S):
         with _SEM_PROXY.open(f"http://{ip}:{porta}/{r.CAMINHO}?{q}", timeout=limite) as f:
             d = json.loads(f.read(65536).decode("utf-8"))
         dele = {"versao": r.limpa(d.get("versao")), "rede": r.inteiro(d.get("rede"))}
-        amigos = [{"nick": r.nick(a.get("nick")), "versao": r.limpa(a.get("versao")), "rede": r.inteiro(a.get("rede"))}
+        amigos = [{"nick": r.nick(a.get("nick")), "versao": r.limpa(a.get("versao")), "rede": r.inteiro(a.get("rede")), **_passo(a)}
                   for a in d.get("amigos", [])[:16]]
         s = d.get("sala") or {}                              # T-529: {} nas versoes antigas e fora do ONLINE
         sala = {"nome": r.nick(s.get("nome")), "modo": "pod" if s.get("modo") == "pod" else "quick"}
+        if isinstance(s.get("pod"), bool):                   # T-537: o pod do anfitriao ja existe?
+            sala["pod"] = s["pod"]
+        voce = _passo(d.get("voce") or {})
     except urllib.error.HTTPError:
         return {"estado": "antiga", "minha": minha}         # o servidor da exp9 e das anteriores nao conhece a pergunta
     except (OSError, ValueError, AttributeError, TypeError):
         return {"estado": "sem_resposta", "minha": minha}
-    return {"estado": "ok", "minha": minha, "dele": dele, "amigos": amigos, "sala": sala, "caso": r.compara(minha, dele)}
+    return {"estado": "ok", "minha": minha, "dele": dele, "amigos": amigos, "sala": sala, "voce": voce, "caso": r.compara(minha, dele)}
 
 
 def aviso(resp, t):

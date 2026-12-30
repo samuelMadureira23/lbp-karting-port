@@ -75,6 +75,16 @@ class Settings(unittest.TestCase):
         self.assertIsNone(controls.tk_key_name("KP_Enter"))             # nao e tecla do cellPad
 
 
+class RelatorioDualSense(unittest.TestCase):
+    def test_bluetooth_simples_completado_nao_vira_usb(self):
+        """T-530: o Windows completa o relatorio 0x01 do Bluetooth ate 78 bytes; so 64 exatos e USB."""
+        simples = bytes([0x01, 128, 128, 128, 128, 0x28, 0x01, 0, 0, 0])
+        for tam in (10, 78):
+            self.assertEqual(controls.parse_sony_report("ds5", simples + bytes(tam - 10)), {"sul", "l1"}, tam)
+        usb = bytes([0x01, 128, 128, 128, 128, 0, 0, 0, 0x28, 0x01]) + bytes(54)
+        self.assertEqual(controls.parse_sony_report("ds5", usb), {"sul", "l1"})
+
+
 class GameFontSintetico(unittest.TestCase):
     """Formato do .GFX (CFX + zlib + tag 75) com um arquivo montado por nos."""
 

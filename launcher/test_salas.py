@@ -163,7 +163,7 @@ class Ini(unittest.TestCase):
         self.assertNotEqual(copia, st)
         self.assertEqual(vals[salas.K_HOST], "sim")
         vals.update(salas.desfazer(vals, st))
-        self.assertEqual((vals, st), ({salas.K_IP: "26.9.9.9", salas.K_HOST: "nao"}, {}))
+        self.assertEqual((vals, st), ({salas.K_IP: "26.9.9.9", salas.K_HOST: "nao"}, {salas.ULTIMO: "26.1.2.3"}))
         self.assertEqual(salas.desfazer(vals, st), {})
 
     def test_mudanca_a_mao_depois_da_sala_vale(self):

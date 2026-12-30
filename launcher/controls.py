@@ -159,7 +159,7 @@ _B1 = {0x01: "l1", 0x02: "r1", 0x04: "l2", 0x08: "r2", 0x10: "select", 0x20: "st
 
 def parse_sony_report(kind, r):
     """Botoes fisicos de um relatorio HID do DS4/DualSense; mesmos layouts do cellPad do claude-int (T-273):
-    DS4 USB 0x01 / BT 0x11 (+2); DS5 USB 0x01 de 64 B / BT 0x31 (+1); DS5 BT simples 0x01 (10 B) = DS4."""
+    DS4 USB 0x01 / BT 0x11 (+2); DS5 USB 0x01 de 64 B / BT 0x31 (+1); DS5 BT simples 0x01 (10 B, ou 78 completados) = DS4."""
     n, p, ext = len(r), None, False
     if kind == "ds4":
         if r[0] == 0x01 and n >= 10:
@@ -167,7 +167,7 @@ def parse_sony_report(kind, r):
         elif r[0] == 0x11 and n >= 12:
             p = 3
     else:
-        if r[0] == 0x01 and n >= 64:
+        if r[0] == 0x01 and n == 64:  # so 64 exatos = USB: o Windows completa o simples do Bluetooth ate 78 (T-530)
             p, ext = 1, True
         elif r[0] == 0x31 and n >= 12:
             p, ext = 2, True

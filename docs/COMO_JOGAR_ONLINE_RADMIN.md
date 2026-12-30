@@ -29,9 +29,10 @@ Não precisa digitar IP: quem hospeda cria uma sala, e ela aparece na lista do a
 - A sala espera o amigo por **10 minutos**. Se ele demorar mais, feche o jogo e crie outra.
 - Se alguém sair da cadeira durante a conversa, a corrida espera. Para seguir sem essa pessoa, ela precisa fechar o jogo.
 - Depois da corrida, espere quem criou a sala escolher **Return to Pod**: você volta junto. Se você mesmo escolher, sai do grupo.
-- **Não use o Replay.** Ele trava os dois jogos, e a única saída é fechar os dois. Para repetir a fase, voltem ao pod e escolham a fase de novo.
+- **Replay** repete a fase com os dois. Quem escolhe é quem criou a sala, e é o PC dele que precisa desta versão ou de uma mais nova. Nas anteriores, o Replay trava os dois jogos.
 - **O que fica gravado:** cada jogo grava o seu. A fase vencida só conta para quem já tinha aberto essa fase no próprio jogo. Quem ainda não chegou nela corre normalmente, mas a fase continua fechada quando jogar sozinho.
 - Antes de abrir pelo ONLINE, o launcher copia o seu save e guarda as 5 últimas cópias, em `user\backups\online`.
+- **Problema conhecido:** se um dos dois fechar o jogo no meio, seja o amigo ou quem criou a sala, ele não consegue voltar para o grupo. Para correr juntos de novo, os dois precisam fechar o jogo e abrir a sala outra vez.
 - Se quem criou a sala fechar o jogo, a sala acaba. O outro volta ao próprio pod.
 
 ## Quick Play (segunda opção)
@@ -63,6 +64,7 @@ No jogo, os dois vão ao **computador do pod > Community > Quick Play**.
 | Seu jogo é antigo | A sala é de pod e o seu jogo ainda não sabe entrar nele. Atualize. |
 
 ## Se der errado
+- **O amigo não aparece:** deixe o launcher aberto e olhe a tela inicial dele. Depois de um tempo ele diz o motivo provável: tutorial, porta fechada, PC do amigo sem resposta ou Python bloqueado no Firewall. Ele só avisa: não muda nada no Windows.
 - **A sala não aparece:** confiram se os dois estão verdes na mesma rede do Radmin. O jogo de quem criou a sala precisa estar aberto, com o Python permitido no firewall.
 - **Ainda não aparece:** use **Entrar por IP**, na mesma janela, com o IP `26.x` que o Radmin mostra no PC de quem criou a sala.
 - **O amigo não aparece no pod, ou o Quick Play não acha a sala:** quem entrou fecha o jogo e entra de novo pelo ONLINE. O botão **JOGAR** abre o jogo sem a sala.

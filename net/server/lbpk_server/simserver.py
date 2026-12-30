@@ -83,7 +83,7 @@ ECO_INFO = os.environ.get("LBPK_ECO_INFO", "1") != "0"
 # >= 5 ignorado. O RacerPending=3 do Bombd deixava o cliente em Pending (0) e ele largava como espectador.
 INFO_OP = int(os.environ.get("LBPK_INFO_OP", "2"))
 T_EVENT_SETTINGS, T_READY, T_DL_OK, T_NIS_PRONTO, T_NIS, T_EVENT_PRONTO, T_EVENT_START = 0x1F, 0x25, 0x37, 0x39, 0x3A, 0x14, 0x15
-T_RECOMECA = 0x42       # EVENT_RESTART: o lider do pod escolheu Replay (func_0063D99C); quem recebe recarrega (func_0063C6CC)
+T_RECOMECA = 0x42       # EVENT_RESTART: o lider do pod escolheu Replay (func_0063D99C); quem recebe volta a sala (func_0063C6CC -> func_0065D218)
 
 # Sala Competitive do Karting (o gameroom do Quick Play). ObjectType = StringHashU32 do NET_OBJECT_* (spec Bombd).
 OBJ_VOTE, OBJ_GAMEROOM, OBJ_SPECT, OBJ_AI, OBJ_GRID, OBJ_RACE = (0xEF3B09CF, 0x894B7010, 0xD833C0A6, 0x22791C1F,
@@ -99,6 +99,8 @@ POS_CORRIDA_S = float(os.environ.get("LBPK_POS_CORRIDA_S", "45"))
 # T-529: depois da corrida da historia em grupo quem decide e o lider (Next, Replay ou sair): sem votacao, sem sorteio e sem ordem de voltar.
 POS_POD_ESPERA = os.environ.get("LBPK_POS_POD", "lider") == "lider"
 VOLTA_FORCA_S = float(os.environ.get("LBPK_VOLTA_FORCA_S", "12"))
+# Replay do lider: quem nao disser GameroomReady neste prazo recebe a ordem de ir a sala (mUpdateReason 6). Na corrida rapida a volta leva 8-9 s.
+REPLAY_FORCA_S = float(os.environ.get("LBPK_REPLAY_FORCA_S", "20"))
 TESTE_FIM_S = float(os.environ.get("LBPK_TESTE_FIM_S", "0"))   # so teste: fecha a corrida N s depois da largada
 OFS_PISTA, OFS_HOARD, OFS_RAZAO, RAZAO_SALA = 4, 36, 44, 6      # EventSettings: CreationId, NumHoard, UpdateReason; 6 -> gameroom (func_0063418C)
 ARQ_POS = os.environ.get("LBPK_GRAVA_POS", "")   # grava cada bloco de posicao (hora do servidor ms, NameUid, hex): tools/t267/suavidade.py
@@ -216,6 +218,7 @@ class Sala:
         self.voto = fim_corrida.Votacao()
         self.zera_fim()
         self.volta_ate = 0.0                    # monotonic: ate quando esperar a volta espontanea a sala (0 = ninguem a esperar)
+        self.recomecando = False                # o lider pediu Replay e a corrida nova ainda nao comecou
 
     def zera_fim(self) -> None:
         self.resultados: dict = {}              # ownerUID -> (elemento XML, atributos)
@@ -443,7 +446,8 @@ class SimServer:
         dados = sala.race[:OFS_RAZAO] + struct.pack(">i", RAZAO_SALA) + sala.race[OFS_RAZAO + 4:]
         for d in sala.membros:
             if not sala.flags.get(d.addr, 0) & F_READY:
-                log.warning("sala %s: %s nao voltou em %d s; mando voltar", sala.nome, d.addr, VOLTA_FORCA_S)
+                log.warning("sala %s: %s nao voltou em %d s; mando voltar", sala.nome, d.addr,
+                            REPLAY_FORCA_S if sala.recomecando else VOLTA_FORCA_S)
                 self._manda(srv, d, self._upd(sala.guid[OBJ_RACE], dados))
 
     def _itens(self, srv, sala: Sala, msgs: list) -> None:
@@ -564,6 +568,7 @@ class SimServer:
             elif sala.estado == DOWNLOADING and self._todos(sala, F_DL):
                 self._muda(srv, sala, COUNTING)
             elif sala.estado == COUNTING and _i32(agora - sala.load_time) >= 0:
+                sala.recomecando, sala.volta_ate = False, 0.0
                 self._muda(srv, sala, RACE_IN_PROGRESS)
                 self._race(srv, sala, RS_LOADING)
         elif sala.race_state == RS_LOADING and self._todos(sala, F_NIS):
@@ -676,6 +681,10 @@ class SimServer:
             if sala.tipo == "competitive" and sala.estado == COUNTING:   # chegou na contagem: entra no grid
                 self._cpus_e_grid(srv, sala)
         flag = {T_READY: F_READY, T_DL_OK: F_DL, T_NIS_PRONTO: F_NIS, T_EVENT_PRONTO: F_EVENT}.get(tipo)
+        if flag == F_EVENT and sala.recomecando:
+            # o lider recarrega a pista no lugar antes de obedecer: esse "pronto" e da corrida que acabou e nao pode valer na nova
+            log.info("sala %s: ReadyForEventStart de %08x no meio do Replay, ignorado", sala.nome, rem)
+            return
         if flag:
             sala.flags[c.addr] = sala.flags.get(c.addr, 0) | flag
             log.info("sala %s: %s de %08x (flags %d)", sala.nome, nome(tipo), rem, sala.flags[c.addr])
@@ -690,6 +699,8 @@ class SimServer:
             return
         if tipo == T_EVENT_SETTINGS and sala.tipo == "competitive":
             if len(carga) >= 0x44:
+                if sala.recomecando:                    # func_0063C6CC reenvia as regras guardadas; o motivo 6 de um Next antigo nao vale mais
+                    carga = carga[:OFS_RAZAO] + bytes(4) + carga[OFS_RAZAO + 4:]
                 sala.race = carga[:0x44]
                 sala.pista = struct.unpack_from(">i", carga, 4)[0]
                 sala.do_pod = True
@@ -704,19 +715,21 @@ class SimServer:
                     self._muda(srv, sala, WAITING_MIN)
             return
         if tipo == T_RECOMECA and sala.do_pod:
+            if sala.estado != RACE_IN_PROGRESS:
+                log.info("sala %s: %08x pediu Replay com a sala em %d, ignorado", sala.nome, rem, sala.estado)
+                return
             log.info("sala %s: %08x recomeca a fase", sala.nome, rem)
-            for d in self._outros(sala, c):
-                self._manda(srv, d, bruto)
-            # t529-save1: os dois recarregam a pista direto e o lider so diz ReadyForEventStart; voltar a sala (WAITING_MIN) deixava
-            # os dois parados na largada. Fica na corrida, no passo que espera esse "pronto" de todos. NAO BASTA (t529-rep3): o convidado
-            # vai para a sala (GameroomReady) e fica no carregamento. docs/ONLINE_POD.md.
-            if sala.estado == RACE_IN_PROGRESS:
-                sala.zera_fim()
-                for k in sala.flags:
-                    sala.flags[k] = 0
-                sala.arbitro.zera()
-                self._cpus_e_grid(srv, sala)
-                self._race(srv, sala, RS_NIS)
+            # O 0x42 tem de voltar tambem ao lider: ele recarrega no lugar e so vai para a sala ao RECEBER o aviso; o tratador (func_0063C6CC)
+            # tem ate um ramo so do dono da corrida, que reenvia as regras (0x1F). Sem isso o convidado ficava na sala, o lider na largada, e os
+            # dois paravam (t529-save1, t529-rep3). O tratador nao olha quem mandou; ao lider vai com o remetente do servidor.
+            for d in sala.membros:
+                self._manda(srv, d, monta(T_RECOMECA, SIM_UID, carga) if d is c else bruto)
+            sala.zera_fim()
+            for k in sala.flags:
+                sala.flags[k] = 0
+            sala.recomecando = True
+            sala.volta_ate = time.monotonic() + REPLAY_FORCA_S
+            self._muda(srv, sala, WAITING_MIN)
             return
         if tipo == T_CREATE_INFO and sala.tipo == "competitive":
             for e in le_player_infos(carga):

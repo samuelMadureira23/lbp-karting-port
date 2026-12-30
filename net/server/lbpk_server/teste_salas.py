@@ -17,7 +17,7 @@ os.environ.setdefault("LBPK_JOGO_DO_SERVIDOR", "1")
 os.environ.setdefault("LBPK_ESPERA_MAX_S", "0.2")
 os.environ.setdefault("LBPK_AVISO_FALTA_S", "0.2")
 
-from . import bombd, gameserver, sessoes, simserver   # noqa: E402
+from . import bombd, gameserver, sessoes, simserver, versao   # noqa: E402
 from .simserver import (COUNTING, F_DL, F_EVENT, F_NIS, F_READY, RACE_IN_PROGRESS, RS_RACING, SIM_UID,  # noqa: E402
                         T_CREATE_INFO, T_PLAYER_LEAVE, T_SYNC_C, T_SYNC_R, monta)
 
@@ -52,6 +52,69 @@ class S5Falso:
 
     def de_tipo(self, addr, tipo):
         return [x for x in self.enviadas if x[0] == addr and x[1] == tipo]
+
+
+def replay(srv, sim, sala, lider, amigo, ev) -> None:
+    """Replay do lider (0x42). O jogo de mentira faz o que os dois fizeram na t529-save1 e na t529-rep3: quem RECEBE o 0x42 vai para a sala e diz
+    GameroomReady; o lider recarrega no lugar e, se ninguem lhe devolver o aviso, so diz ReadyForEventStart e fica na largada."""
+    (cl, ul), (ca, ua) = lider, amigo
+    T, pronto = simserver, lambda c, u, tipo: sim(srv, c, True, monta(tipo, u, struct.pack(">I", u)))
+    raz = lambda b: struct.unpack_from(">i", b, len(b) - 0x44 + T.OFS_RAZAO)[0]
+
+    def corre(obedece=True, regras=0):
+        """Um Replay do comeco ao fim; devolve (quem recebeu o 0x42, estados por que a sala passou, motivos do 0x1F vistos pelo amigo)."""
+        sala.estado, sala.race_state, sala.volta_ate = RACE_IN_PROGRESS, T.RS_POS, 0.0
+        sala.flags.update({cl.addr: 0, ca.addr: 0})
+        sala.resultados, sala.enviou = {ul: ("velho", {})}, {cl.addr, ca.addr}
+        n0, passou = len(srv.enviadas), []
+        sim(srv, cl, True, monta(T.T_RECOMECA, ul, struct.pack(">I", ul)))
+        aviso = [x[0] for x in srv.enviadas[n0:] if x[1] == T.T_RECOMECA]
+        if cl.addr in aviso and obedece:                         # o ramo do dono em func_0063C6CC: reenvia as regras guardadas
+            sim(srv, cl, True, monta(T.T_EVENT_SETTINGS, ul, ev[:T.OFS_RAZAO] + struct.pack(">i", regras) + ev[T.OFS_RAZAO + 4:]))
+        if ca.addr in aviso:
+            pronto(ca, ua, T.T_READY)
+        pronto(cl, ul, T.T_EVENT_PRONTO)                         # o "pronto" atrasado do recarregamento no lugar
+        ordem = [x for x in srv.enviadas[n0:] if x[0] == ca.addr and x[1] == 0x40 and struct.unpack_from(">i", x[2])[0] == sala.guid[T.OBJ_RACE]]
+        na_sala = cl.addr in aviso and obedece
+        if na_sala:
+            pronto(cl, ul, T.T_READY)
+        for _ in range(12):
+            if not passou or passou[-1] != (sala.estado, sala.race_state):
+                passou.append((sala.estado, sala.race_state))
+            sala.load_time = 0 if sala.estado != COUNTING else T._i32(bombd.server_time() - 1)
+            if sala.estado == T.DOWNLOADING:
+                pronto(ca, ua, T.T_DL_OK); pronto(cl, ul, T.T_DL_OK)
+            if sala.estado == RACE_IN_PROGRESS and sala.race_state == T.RS_LOADING:
+                pronto(ca, ua, T.T_NIS_PRONTO); pronto(cl, ul, T.T_NIS_PRONTO)
+            if sala.estado == RACE_IN_PROGRESS and sala.race_state == T.RS_NIS and na_sala:
+                pronto(ca, ua, T.T_EVENT_PRONTO)
+                if "um" not in passou:
+                    sim._sim(srv, sala); passou.append("um"); continue      # um pronto so nao larga
+                pronto(cl, ul, T.T_EVENT_PRONTO)
+            sim._sim(srv, sala)
+        return aviso, list(dict.fromkeys(x for x in passou if x != "um")), [raz(x[2]) for x in ordem]
+
+    with srv._trava:
+        aviso, passou, motivos = corre()
+        confere(sorted(aviso) == sorted([cl.addr, ca.addr]), "Replay do lider (0x42): o aviso volta aos DOIS, o lider incluido")
+        confere(passou == [(1, 0), (2, 0), (3, 0), (4, 1), (6, 2), (6, 6), (6, RS_RACING)],
+                "Replay: a sala refaz o caminho inteiro (1 2 3 4 6) e so larga com os dois prontos")
+        confere(sala.resultados == {} and not sala.enviou and sala.pista == 0x240 and not sala.recomecando and not sala.volta_ate,
+                "Replay: resultado velho apagado, mesma pista, nada pendente depois da largada")
+        aviso, passou, motivos = corre(regras=T.RAZAO_SALA)      # Next e depois Replay: o jogo reenvia as regras com o motivo do Next
+        confere(motivos == [0] and raz(sala.race) == 0 and passou[-1] == (6, RS_RACING), "Replay depois de um Next: o motivo 6 velho nao vai aos jogos; segundo Replay larga")
+        aviso, passou, motivos = corre(obedece=False)
+        confere(passou == [(1, 0)] and sala.flags[cl.addr] == 0 and sala.flags[ca.addr] == F_READY,
+                "lider que nao obedece: a sala espera, e o ReadyForEventStart atrasado nao conta")
+        n0 = len(srv.enviadas)
+        sala.volta_ate = time.monotonic() - 1
+        sim._sim(srv, sala); sim._sim(srv, sala)
+        ordens = [(x[0], raz(x[2])) for x in srv.enviadas[n0:] if x[1] == 0x40 and len(x[2]) == 8 + 0x44]
+        confere(ordens == [(cl.addr, T.RAZAO_SALA)], "lider que nao obedece: no prazo, uma ordem so (motivo 6), so para ele")
+        n0 = len(srv.enviadas)
+        sim(srv, cl, True, monta(T.T_RECOMECA, ul, struct.pack(">I", ul)))
+        confere(len(srv.enviadas) == n0 and sala.estado == T.WAITING_MIN, "0x42 repetido com a sala ja esperando: ignorado")
+        sala.recomecando, sala.volta_ate = False, 0.0
 
 
 def conexao(n: int, nome: str) -> gameserver.Conexao:
@@ -111,6 +174,7 @@ def testa_pod() -> None:
     sim.srv = srv
     ctx = bombd.BombdContexto(None, b"", None, "26.0.0.1")
     ctx.gameserver, srv.ao_host = srv, sim
+    ctx.passos = versao.Passos()
     srv.registra, srv.ao_pronto, srv.endereco = (lambda *a: None), {}, ("26.0.0.1", 10505)
     srv.ao_sair += [sim.saiu, bombd.ouvinte_de_saida(ctx)]
 
@@ -179,7 +243,11 @@ def testa_pod() -> None:
             "o pod nao aparece no Quick Play")
     confere(not bia.tx_joinGame(bombd.Transacao("temp_gamemanager", "joinGame", params=[("gamename", pod)])).error,
             "o convidado entra pelo nome")
+    p = lambda ip="26.0.0.2": ctx.passos.de(ip).get("passo")
+    confere(p() == "entrando" and p("26.0.0.1") == "pod", "passos (T-537): o convidado pediu e a conexao da corrida ainda nao completou; o anfitriao esta no pod")
     b = entra(bia, 2, "bia")
+    ctx.passos.marca("26.0.0.2", "launcher", "bia")
+    confere(p() == "pod" and ctx.passos.nome("26.0.0.2") == "bia", "passos: o convidado chegou ao pod, e a pergunta do launcher nao o volta atras")
     sala = sim.salas[pod]
     confere(sala.tipo == "pod" and not sala.guid, "sala de pod: sem os objetos da corrida")
     dois = {"ana": "POD_Player01_Placer", "bia": "POD_Player02_Placer"}
@@ -679,30 +747,13 @@ def main() -> int:
     foi = {x[0] for x in srv.enviadas[n0:]}
     confere(s7.estado < RACE_IN_PROGRESS and foi == {c7.addr, c8.addr} and raz(s7.race) == 0 and raz(s7.objetos[s7.guid[simserver.OBJ_RACE]][1]) == 0,
             "Next do lider (motivo 6): vai aos dois e nao fica guardado para quem entrar depois")
-    s7.estado, s7.race_state = RACE_IN_PROGRESS, simserver.RS_POS
-    n0 = len(srv.enviadas)
-    with srv._trava:
-        sim(srv, c7, True, monta(simserver.T_RECOMECA, u7, bytes(4)))
-    foi = [x[0] for x in srv.enviadas[n0:] if x[1] == simserver.T_RECOMECA]
-    confere(foi == [c8.addr] and s7.estado == RACE_IN_PROGRESS and s7.race_state == simserver.RS_NIS and s7.pista == 0x240,
-            "Replay do lider (0x42): vai ao convidado e a sala espera os dois na pista")
-    with srv._trava:
-        sim(srv, c7, True, monta(simserver.T_EVENT_PRONTO, u7, struct.pack(">I", u7)))
-        sim._sim(srv, s7)
-        so_um = s7.race_state
-        s7.espera_desde -= 3600                                  # um dos dois saiu da cadeira por uma hora, com o jogo aberto
-        for _ in range(3):
-            sim._sim(srv, s7)
-        so_um = max(so_um, s7.race_state, key=lambda x: x != simserver.RS_NIS)
-        sim(srv, c8, True, monta(simserver.T_EVENT_PRONTO, u8, struct.pack(">I", u8)))
-        sim._sim(srv, s7)
-    confere((so_um, s7.race_state) == (simserver.RS_NIS, simserver.RS_RACING), "depois do Replay a largada so sai com os dois prontos, sem prazo (t529-save1)")
+    replay(srv, sim, s7, (c7, u7), (c8, u8), ev)
     c9 = conexao(9, "caio")                                      # quem cai no meio da conversa nao prende os outros
     c9.jogo = "cpu_1"
     srv.conexoes[c9.addr] = c9
     with srv._trava:
         s7.membros.append(c9)
-        s7.race_state = simserver.RS_NIS
+        s7.estado, s7.race_state = RACE_IN_PROGRESS, simserver.RS_NIS
         s7.flags.update({c7.addr: F_EVENT, c8.addr: F_EVENT, c9.addr: 0})
         s7.espera_desde = time.monotonic() - 3600
         sim._sim(srv, s7)

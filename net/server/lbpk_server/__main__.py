@@ -99,6 +99,8 @@ def main(argv=None) -> int:
     s5.ao_host = simserver.SimServer()   # T-267: o servidor e o anfitriao da sala (destino 0xFE/0xFFFE)
     s5.ao_host.inicia(s5)
     s5.ao_sair += [s5.ao_host.saiu, bombd.ouvinte_de_saida(ctx)]   # T-267 O-5b: saida/queda -> sala e partida
+    ctx.passos = s1.passos         # T-537: ate onde cada amigo chegou, para o launcher
+    s1.passos.pod_aberto = lambda: any(bombd.e_pod(j) for j in list((getattr(ctx, "partidas", None) or {}).values()))
     ctx.gameserver = s5            # o gamemanager registra sessionId/hashSalt aqui e manda listenIP/listenPort ao cliente
     servidores = (s1, s2, s3, s4, s5)
 

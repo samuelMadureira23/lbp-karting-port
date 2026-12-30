@@ -178,6 +178,7 @@ class PlayerConnectServer(ThreadingHTTPServer):
         self.anuncia_para = lambda _ip: bombd_host   # o __main__ troca pela do bombd (T-467)
         self.minha_versao = versao.do_port()       # T-467
         self.sala = anuncio.sala_do_ambiente()     # T-529
+        self.passos = versao.Passos()              # T-537; o __main__ poe o mesmo no bombd
         self.versoes: dict[str, dict] = {}         # ip -> {'versao', 'rede', 'nick'} que o launcher dele disse
         self.eula_aceita = False   # --eula-aceita: responde is_accepted=true (o run por pad nao aceita; T-236)   # caminhos que o jogo pediu e nao conhecemos (para o O-2/O-3)
 
@@ -338,9 +339,14 @@ class _Handler(BaseHTTPRequestHandler):
                 self._loga_versao(ip, dele["nick"] or ip)
         out = dict(sv.minha_versao)
         if sv.sala:                               # T-529: quem entra pelo IP nao viu a lista; precisa do nome e do modo
-            out["sala"] = sv.sala
+            out["sala"] = dict(sv.sala, pod=bool(sv.passos.pod_aberto()))
         if self._deste_pc():
-            out["amigos"] = [dict(v, caso=versao.compara(sv.minha_versao, v)) for k, v in sv.versoes.items() if k != ip]
+            sem = {"versao": "", "rede": 0, "nick": ""}
+            out["amigos"] = [dict(v, nick=v["nick"] or versao.nick(sv.passos.nome(k)), caso=versao.compara(sv.minha_versao, v), **sv.passos.de(k))
+                             for k in dict.fromkeys([*sv.versoes, *sv.passos.ips()]) if k != ip for v in [sv.versoes.get(k, sem)]]
+        else:
+            sv.passos.marca(ip, "launcher", dele["nick"])
+            out["voce"] = sv.passos.de(ip)
         self._envia(json.dumps(out), ctype="application/json; charset=utf-8", status_id=None)
 
     def _loga_versao(self, ip: str, quem: str) -> None:
@@ -365,6 +371,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.server.eventos.append(f"login:{nome}:{tk.get('formato')}")
         log.info("login: %s (player_id %d, tiquete %s, sessao %s)", nome, s.player_id, tk.get("formato"), s.session_id)
         if not self._deste_pc():   # o proprio dono do servidor nao precisa se apresentar
+            self.server.passos.marca(self.client_address[0], "jogo", nome)
             self._loga_versao(self.client_address[0], nome)
         self._ok("<login_data" + _attrs(player_id=s.player_id, player_name=s.username, presence="ONLINE",
                                         platform=plat, login_time=_hora(), ip_address=self.client_address[0],

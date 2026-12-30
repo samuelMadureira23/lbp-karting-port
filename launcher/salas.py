@@ -24,6 +24,7 @@ VALIDADE_S = 5.0
 PERIODO_S = 1.0
 K_IP, K_HOST, K_NICK = ("online", "servidor"), ("online", "hospedar"), ("online", "nick")
 ANTES = "online_antes"                 # no estado do launcher: o que estava no ini e o que o ONLINE pos
+ULTIMO = "online_ultimo_amigo"          # no estado do launcher: o IP da ultima sala, para dizer por que ela nao aparece (T-537)
 SERVIDOR = ("net/server/lbpk_server/servidor_karting.py", "net/server/lbpk_server/anuncio.py", "tools/online_dns_local.py")
 CHAVE_POD = "PORT_POD_JUNTO"            # lida por src/lbpk/pod_junto.cpp: "criar:<eu>" ou "entrar:<dono>"
 _NICK = re.compile(r"[A-Za-z][A-Za-z0-9_-]{2,15}")
@@ -205,6 +206,7 @@ def entrar(vals, st, ip):
     ip = (ip or "").strip()
     if not core.valid_lan_ip(ip):
         raise ValueError("Use um IP da rede local ou do Radmin.")
+    st[ULTIMO] = ip
     return _poe(vals, st, {"servidor": ip, "hospedar": "nao"})
 
 

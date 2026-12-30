@@ -324,6 +324,40 @@ EN.update({"Quadros por segundo": "Frames per second", "30 (igual ao PS3)": "30 
            "Quadros por segundo: é um teto. Num PC mais fraco o jogo pode ficar abaixo dele.":
                "Frames per second: this is a cap. On a slower PC the game may run below it."})
 
+# T-537: por que o amigo ainda nao apareceu (porque.py e salas_ui.py)
+EN.update({
+    "A sala não abriu neste PC. Feche o jogo, confira se não há outra partida online aberta aqui e crie a sala de novo.":
+        "The room did not open on this PC. Close the game, check that no other online game is running here and create the room again.",
+    "Seu jogo ainda não chegou ao pod. Se ele está no tutorial, termine o tutorial: os amigos só se juntam no pod.":
+        "Your game has not reached the pod yet. If it is in the tutorial, finish it first: friends can only meet in the pod.",
+    "Ninguém chegou ao seu PC ainda. Confiram se os dois estão na mesma rede do Radmin e se o seu amigo vê a sua sala no ONLINE.":
+        "Nobody has reached your PC yet. Check that you are both in the same Radmin network and that your friend can see your room in ONLINE.",
+    "O Firewall do Windows está bloqueando o Python neste PC, e a sala precisa dele. Nas configurações do Firewall, permita o Python em redes públicas.":
+        "Windows Firewall is blocking Python on this PC, and the room needs it. In the Firewall settings, allow Python on public networks.",
+    "O Firewall do Windows ainda não liberou o Python em redes públicas neste PC, e a sala precisa dele. Se o Windows perguntar, permita.":
+        "Windows Firewall has not allowed Python on public networks on this PC yet, and the room needs it. If Windows asks, allow it.",
+    "{nome} achou a sua sala, mas o jogo dele ainda não falou com o seu PC. Se demorar, peça para ele fechar o jogo e entrar de novo.":
+        "{nome} found your room, but their game has not contacted your PC yet. If it takes too long, ask them to close the game and join again.",
+    "O jogo de {nome} está aberto, mas ainda não chegou ao pod. Se ele está no tutorial, precisa terminar primeiro.":
+        "{nome}'s game is open but has not reached the pod yet. If it is in the tutorial, they must finish it first.",
+    "{nome} pede para entrar, mas a conexão não completa. O mais provável é porta fechada neste PC: permita o Python no Firewall em redes públicas (UDP 50002 e 50003).":
+        "{nome} is trying to join, but the connection does not complete. Most likely a closed port on this PC: allow Python in the Firewall on public networks (UDP 50002 and 50003).",
+    "{nome} está no seu pod. Se um dos dois fechar o jogo e não conseguir voltar, fechem os dois e criem outra sala.": "{nome} is in your pod. If one of you closes the game and can't get back in, both of you close it and create another room.",
+    "O PC do seu amigo não respondeu. Confiram se o jogo dele está aberto, se os dois estão na mesma rede do Radmin e se o Python está permitido no Firewall dele.":
+        "Your friend's PC did not answer. Check that their game is open, that you are both in the same Radmin network and that Python is allowed in their Firewall.",
+    "O jogo do seu amigo está aberto, mas ele ainda não está no pod. Se ele está no tutorial, precisa terminar primeiro. Você entra sozinho depois.":
+        "Your friend's game is open, but they are not in the pod yet. If they are in the tutorial, they must finish it first. You will join automatically after that.",
+    "O PC do seu amigo respondeu, mas a conexão do jogo não completa. O mais provável é porta fechada lá: o Python precisa estar permitido no Firewall dele em redes públicas (UDP 50002 e 50003).":
+        "Your friend's PC answered, but the game connection does not complete. Most likely a closed port there: Python must be allowed in their Firewall on public networks (UDP 50002 and 50003).",
+    "Vocês estão no mesmo pod. Se um dos dois fechar o jogo e não conseguir voltar, fechem os dois e criem outra sala.": "You are in the same pod. If one of you closes the game and can't get back in, both of you close it and create another room.",
+    "Nenhuma sala ainda. O PC do seu último amigo não respondeu: o jogo dele está fechado, ele saiu da rede do Radmin ou o Python está bloqueado no Firewall dele.":
+        "No rooms yet. Your last friend's PC did not answer: their game is closed, they left the Radmin network, or Python is blocked in their Firewall.",
+    "O PC do seu último amigo responde, mas a sala dele não aparece aqui. Ele precisa abrir por ONLINE > Criar sala. Se já abriu, use Outras opções > Entrar por IP.":
+        "Your last friend's PC answers, but their room does not show up here. They must open it with ONLINE > Create room. If they already did, use Other options > Join by IP.",
+    "O PC do seu último amigo responde, mas com uma versão antiga do port, que não junta vocês no pod. Peça para ele atualizar.":
+        "Your last friend's PC answers, but with an old version of the port that cannot bring you together in the pod. Ask them to update.",
+})
+
 # T-522: salas do online (salas_ui.py)
 EN.update({
     "ONLINE": "ONLINE", "Online": "Online",
@@ -347,8 +381,8 @@ EN.update({
         "Without meeting in the pod: each of you goes in through the pod computer > Community > Quick Play, and the track is the one set here.",
     "O jogo deste PC ainda não sabe juntar vocês no pod. Atualize o port e prepare o jogo de novo. Até lá, use o Quick Play em Outras opções.":
         "The game on this PC cannot bring you together in the pod yet. Update the port and prepare the game again. Until then, use Quick Play in Other options.",
-    "No jogo: espere no seu pod. Quando o seu amigo aparecer, vá ao computador > Story e escolha a fase. Ele vai junto. A sala espera 10 minutos; se ele demorar mais, feche o jogo e crie outra. Depois da corrida, escolha Return to Pod: o Replay ainda trava os dois jogos.":
-        "In the game: wait in your pod. When your friend shows up, go to the computer > Story and pick the level. Your friend comes along. The room waits 10 minutes; if your friend takes longer, close the game and create another one. After the race, pick Return to Pod: Replay still freezes both games.",
+    "No jogo: espere no seu pod. Quando o seu amigo aparecer, vá ao computador > Story e escolha a fase. Ele vai junto. A sala espera 10 minutos; se ele demorar mais, feche o jogo e crie outra. Depois da corrida, só você escolhe: Replay repete a fase com os dois, e Return to Pod volta com ele ao pod.":
+        "In the game: wait in your pod. When your friend shows up, go to the computer > Story and pick the level. Your friend comes along. The room waits 10 minutes; if your friend takes longer, close the game and create another one. After the race, only you choose: Replay runs the level again for both of you, and Return to Pod takes you both back.",
     "Não deu para copiar seu save antes de abrir o jogo.": "Could not back up your save before opening the game.",
     "No jogo: espere no seu pod, sem abrir o computador. Você passa sozinho para o pod do seu amigo, e quem escolhe a fase é ele.":
         "In the game: wait in your pod and leave the computer closed. You move to your friend's pod by yourself, and your friend picks the level.",

@@ -33,6 +33,7 @@ import nucleo as _nucleo  # noqa: E402
 import core  # noqa: E402
 import i18n  # noqa: E402
 import online_versao  # noqa: E402
+import porque  # noqa: E402
 import salas  # noqa: E402
 import salas_ui  # noqa: E402
 from nucleo import online, recursos, report_form
@@ -157,6 +158,7 @@ class _GameText:
     MAX_LINES = 3
 
     def __init__(self, app, name, x, y, height, max_w=640):
+        self.name = name
         self.app, self.tag, self.x, self.y, self.height = app, f"gt_{name}", S(x), S(y), height
         self.max_w = S(max_w)           # T-703: o texto fica DENTRO do painel escuro (antes vazava por cima da arte)
         self.text, self.color = "", "#ffffff"
@@ -209,6 +211,8 @@ class _GameText:
         if self.push is not None and self.push.dy != extra:
             self.push.dy = extra
             self.push.draw()
+        if self.name in ("msg", "keys"):
+            self.app.hint_room()
 
 
 
@@ -713,7 +717,16 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
             if text.y != y:
                 text.y = y
                 text.draw()
-        c.itemconfigure(self.keys_hint.tag, state="normal" if h >= self.play_msg.y + S(75) else "hidden")
+        self.hint_room()
+
+    def hint_room(self):
+        """A linha das teclas só aparece se couber abaixo da mensagem (T-537: o texto da sala passava por cima dela)."""
+        hint = getattr(self, "keys_hint", None)
+        if hint is None:
+            return
+        box = self.canvas.bbox(self.play_msg.tag)
+        fits = hint.y >= max(self.play_msg.y + S(40), box[3] + S(10) if box else 0)
+        self.canvas.itemconfigure(hint.tag, state="normal" if fits else "hidden")
 
     # ---- T-391/T-392: canais Estável e Experimental (docs/VERSOES.md)
     def chan_visible(self):
@@ -1510,6 +1523,7 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         self.play_msg.configure(text=f"{note}\n{opening}" if note else opening)
         self.refresh_status()
         self._host_poll = 0
+        self._jogo, self._aberto, self._fw = porque.Jogo(logs / "last_run.log"), time.monotonic(), None
         self._play_poll = self.after(3000, self.poll_play)
 
     def _friends_versions(self):
@@ -1519,7 +1533,19 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
         else:
             addr = online.pick_my_ip(online.local_ipv4s())
             addr = addr if addr.startswith("26.") else "127.0.0.1"
-        notes = online_versao.avisos_de_quem_hospeda(online_versao.pergunta(addr), t)
+        answer = online_versao.pergunta(addr)
+        notes = online_versao.avisos_de_quem_hospeda(answer, t)
+        if self._room and self._room[2].get("pod"):           # T-537: e por que o amigo ainda nao apareceu
+            if self._fw is None:
+                self._fw = porque.firewall()
+            notes += porque.quem_cria(self._jogo.le(), answer, self._fw, time.monotonic() - self._aberto, t)
+        if notes:
+            self.ui(lambda: self.play_msg.configure(text="\n".join(notes)))
+
+    def _why_not_joined(self):
+        """T-537, fora da janela: quem entrou na sala de um amigo e ainda nao esta no pod dele le aqui o motivo."""
+        answer = online_versao.pergunta(self._room[1], self.vals[salas.K_NICK].strip())
+        notes = porque.quem_entra(self._jogo.le(), answer, time.monotonic() - self._aberto, t)
         if notes:
             self.ui(lambda: self.play_msg.configure(text="\n".join(notes)))
 
@@ -1533,6 +1559,8 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
             self._host_poll += 1
             if self._host_poll % 5 == 0 and self.vals["online", "hospedar"] == "sim":     # T-467: a cada 15 s, quem hospeda
                 self.bg(self._friends_versions)
+            elif self._host_poll % 5 == 0 and self._room and self._room[2].get("dono"):
+                self.bg(self._why_not_joined)
             return
         self.proc = None
         self.play_msg.configure(text=t("O jogo fechou. Log: user\\logs\\last_run.log") if rc == 0 else

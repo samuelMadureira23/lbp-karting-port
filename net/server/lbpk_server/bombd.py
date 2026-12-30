@@ -193,6 +193,7 @@ class BombdContexto:
         self.servicos = [{"nome": n, "porta": p, "protocolo": pr, "uuid": str(uuid.uuid4())} for n, p, pr in servicos]
         self.eventos: list[str] = []   # resumo para o teste e o log
         self.gameserver = None          # S5 (gameserver.GameServer), posto pelo __main__ (T-267)
+        self.passos = None              # versao.Passos, posto pelo __main__ (T-537)
 
         # T-467 (teste da rede ruim, rede_ruim.py): "IP de quem pede=IP anunciado;..." faz um dos jogadores passar pelo
         # intermediario e o outro nao. Vazio (sempre, fora do teste) = o mesmo IP para todos.
@@ -515,6 +516,11 @@ class GameManagerHandler(_Handler):
         log.info("reserva em %s cedo demais (faltam %.1f s): gameNotFound, o jogo pede de novo", jogo, falta)
         return True
 
+    def _passo(self, passo: str, jogo: str) -> None:
+        """T-537: so o pod conta; quem ja se juntou nao volta a "entrando" quando o grupo muda de sala."""
+        if self.ctx.passos is not None and e_pod(self._partidas().get(jogo) or {}):
+            self.ctx.passos.marca(self.client_address[0], passo)
+
     def tx_reserveSlotsInGameForGroup(self, t: Transacao) -> Transacao:
         cedo = self._cedo_demais(t.get("gamename"))
         if cedo or t.get("gamename") not in self._partidas():
@@ -543,6 +549,7 @@ class GameManagerHandler(_Handler):
         # joinGameCompleted vai pela TCP deste gamemanager quando o cliente terminar o RUDP (startConnect+timeSync no S5)
         gs.ao_pronto[sid] = lambda c, h=self, n=nome, j=jogo: h._join_completo(n, j, c)
         self.ctx.eventos.append(f"joinGame:{nome}")
+        self._passo("entrando", jogo)
         return t.reply(listenIP=self.ctx.anuncia_para(self.client_address[0]), listenPort=self._porta(jogo), hashSalt=salt, sessionId=sid)
 
     # hostGame (RE func_00196C90, estado DoRequestGameHostInfo): guest, attributesCount, attributes. Resposta como a do
@@ -638,6 +645,7 @@ class GameManagerHandler(_Handler):
                         ("numplayerslist", str(len(p["jogadores"]))), ("playerlist", base64.b64encode(lista).decode()),
                         ("attributes", self._atributos_b64(self._com_checksum(p["atributos"])))])
         self.ctx.eventos.append(f"joinGameCompleted:{nome}")
+        self._passo("pod", jogo)
         try:
             self._envia(ev)
         except (OSError, Ssl3Error) as e:

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 
 CAMINHO = "port/versao.json"      # GET no PlayerConnect (TCP 10050): so o launcher usa, o jogo nunca pede
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +44,36 @@ def inteiro(v) -> int:
     except (TypeError, ValueError):
         return 0
     return n if 0 < n < 10000 else 0
+
+
+class Passos:
+    """T-537: ate onde cada amigo chegou, por IP, para o launcher dizer por que ele nao aparece: launcher (perguntou a versao), jogo (fez
+    login), entrando (pediu um lugar no pod e ganhou), pod (a conexao da corrida completou). `pod_aberto` = o pod do anfitriao existe."""
+    ORDEM = ("launcher", "jogo", "entrando", "pod")
+
+    def __init__(self):
+        self._d: dict[str, tuple[str, float, str]] = {}
+        self.pod_aberto = lambda: False
+
+    def marca(self, ip: str, passo: str, nome: str = "") -> None:
+        velho = self._d.get(ip)
+        if velho is None and len(self._d) >= 64:
+            return
+        nome = nome or (velho[2] if velho else "")
+        if velho and (velho[0] == passo or passo == "launcher"):     # repetir nao zera o relogio, e o launcher pergunta o tempo todo
+            self._d[ip] = (velho[0], velho[1], nome)
+        else:
+            self._d[ip] = (passo, time.monotonic(), nome)
+
+    def de(self, ip: str) -> dict:
+        p = self._d.get(ip)
+        return {"passo": p[0], "ha": int(time.monotonic() - p[1])} if p else {}
+
+    def nome(self, ip: str) -> str:
+        return (self._d.get(ip) or ("", 0, ""))[2]
+
+    def ips(self) -> list[str]:
+        return list(self._d)
 
 
 def compara(minha: dict, dele: dict) -> str:

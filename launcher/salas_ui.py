@@ -1,9 +1,11 @@
 """T-522/T-529: a janela ONLINE do launcher. O principal e jogar juntos no pod (criar a sala ou entrar numa da lista); o Quick
 Play e o IP a mao ficam em Outras opcoes. A logica esta em salas.py."""
+import threading
 import tkinter as tk
 from tkinter import ttk
 
 import core
+import online_versao
 import salas
 
 TITULO = "Online"
@@ -32,18 +34,21 @@ D_QUICK = "Sem se encontrar no pod: cada um entra pelo computador do pod > Commu
 SEM_POD_CANAL = "O canal Estável ainda não junta vocês no pod. Feche esta janela, troque para Experimental no alto do launcher e abra o ONLINE de novo."
 SEM_POD = "O jogo deste PC ainda não sabe juntar vocês no pod. Atualize o port e prepare o jogo de novo. Até lá, use o Quick Play em Outras opções."
 NENHUMA = "Nenhuma sala ainda. Peça para o amigo clicar em ONLINE > Criar sala. Se o Windows perguntar sobre a rede, permita o acesso."
+ULTIMO_MUDO = "Nenhuma sala ainda. O PC do seu último amigo não respondeu: o jogo dele está fechado, ele saiu da rede do Radmin ou o Python está bloqueado no Firewall dele."
+ULTIMO_SEM_SALA = "O PC do seu último amigo responde, mas a sala dele não aparece aqui. Ele precisa abrir por ONLINE > Criar sala. Se já abriu, use Outras opções > Entrar por IP."
+ULTIMO_ANTIGO = "O PC do seu último amigo responde, mas com uma versão antiga do port, que não junta vocês no pod. Peça para ele atualizar."
 ESCOLHA = "Clique numa sala para escolher."
 LARGOU = "Essa corrida já largou. Espere a sala abrir de novo."
 CHEIA = "Essa sala está cheia."
 IP_RUIM = "Use um IP da rede local ou do Radmin."
 NO_JOGO = "No jogo: computador do pod > Community > Quick Play. Entrem juntos: a corrida larga 15 segundos depois que os dois estiverem prontos."
-NO_POD_CRIAR = "No jogo: espere no seu pod. Quando o seu amigo aparecer, vá ao computador > Story e escolha a fase. Ele vai junto. A sala espera 10 minutos; se ele demorar mais, feche o jogo e crie outra. Depois da corrida, escolha Return to Pod: o Replay ainda trava os dois jogos."
+NO_POD_CRIAR = "No jogo: espere no seu pod. Quando o seu amigo aparecer, vá ao computador > Story e escolha a fase. Ele vai junto. A sala espera 10 minutos; se ele demorar mais, feche o jogo e crie outra. Depois da corrida, só você escolhe: Replay repete a fase com os dois, e Return to Pod volta com ele ao pod."
 SEM_COPIA = "Não deu para copiar seu save antes de abrir o jogo."
 NO_POD_ENTRAR = "No jogo: espere no seu pod, sem abrir o computador. Você passa sozinho para o pod do seu amigo, e quem escolhe a fase é ele."
 SITUACOES = ("Aberta", "Abrindo", "Já largou", "Cheia", "Outra versão: atualizem", "Seu jogo é antigo", "Troque para Experimental")
 TEXTOS = (TITULO, RADMIN, SEM_REDE, APELIDO, NICK_RUIM, NICK_IGUAL, T_POD, T_LISTA, B_CRIAR, B_MAIS, B_MENOS, T_QUICK,
           B_CRIAR_QUICK, B_IP, D_QUICK, SEM_POD, SEM_POD_CANAL, SEM_COPIA, NO_POD_CRIAR, NO_POD_ENTRAR, *MODO.values(), B_ENTRAR, B_ENTRAR_IP,
-          B_FECHAR, D_CRIAR, B_CPU, D_CPU, B_PISTA, SORTEADA, NENHUM, D_PISTA, B_NIVEL, *(n[0] for n in salas.NIVEIS), D_SEM_SERVIDOR, D_SEM_RADMIN, D_IP, PROCURANDO, NENHUMA, ESCOLHA, LARGOU, CHEIA, IP_RUIM, NO_JOGO,
+          B_FECHAR, D_CRIAR, B_CPU, D_CPU, B_PISTA, SORTEADA, NENHUM, D_PISTA, B_NIVEL, *(n[0] for n in salas.NIVEIS), D_SEM_SERVIDOR, D_SEM_RADMIN, D_IP, PROCURANDO, NENHUMA, ULTIMO_MUDO, ULTIMO_SEM_SALA, ULTIMO_ANTIGO, ESCOLHA, LARGOU, CHEIA, IP_RUIM, NO_JOGO,
           *(c[1] for c in COLUNAS), *SITUACOES)
 
 
@@ -76,6 +81,7 @@ class JanelaOnline(tk.Toplevel):
         self.transient(app)
         self.resizable(False, False)
         self.vistas, self.voltas, self._job = [], 0, None
+        self.ultimo, self._sondando = "", False
         self.minha = salas.minha_versao()
         self.sem_pod = sem_pod(app.st)
         self.tem_pod = not self.sem_pod
@@ -224,13 +230,29 @@ class JanelaOnline(tk.Toplevel):
         self.estado.configure(text=self.t(self.frase()))
         self._job = self.after(RELER_MS, self.reler)
 
+    def sonda(self):
+        """T-537: com a lista vazia, pergunta ao PC da ultima sala em que este PC entrou (uma por vez, fora da janela)."""
+        ip = self.app.st.get(salas.ULTIMO, "")
+        if self._sondando or not core.valid_lan_ip(ip) or ip == self.ip_sala:
+            return
+        self._sondando = True
+
+        def vai():
+            r = online_versao.pergunta(ip).get("estado")
+            self.ultimo = {"sem_resposta": ULTIMO_MUDO, "ok": ULTIMO_SEM_SALA, "antiga": ULTIMO_ANTIGO}.get(r, "")
+            self._sondando = False
+        threading.Thread(target=vai, name="ultimo-amigo", daemon=True).start()
+
     def frase(self):
         if self.busca.erro == "sem_rede":
             return SEM_REDE
         if self.busca.erro:
             return D_SEM_SERVIDOR
         if not self.vistas:
-            return NENHUMA if self.voltas > ESPERA_VAZIA else PROCURANDO
+            if self.voltas > ESPERA_VAZIA and self.voltas % 10 == 0:
+                self.sonda()
+            return (self.ultimo or NENHUMA) if self.voltas > ESPERA_VAZIA else PROCURANDO
+        self.ultimo = ""
         s = self.escolhida()
         if s is None:
             return ESCOLHA
