@@ -19,11 +19,11 @@ FW_SEM_REGRA = "O Firewall do Windows ainda não liberou o Python em redes públ
 AMIGO_SEM_JOGO = "{nome} achou a sua sala, mas o jogo dele ainda não falou com o seu PC. Se demorar, peça para ele fechar o jogo e entrar de novo."
 AMIGO_NO_TUTORIAL = "O jogo de {nome} está aberto, mas ainda não chegou ao pod. Se ele está no tutorial, precisa terminar primeiro."
 AMIGO_PORTA = "{nome} pede para entrar, mas a conexão não completa. O mais provável é porta fechada neste PC: permita o Python no Firewall em redes públicas (UDP 50002 e 50003)."
-AMIGO_AQUI = "{nome} está no seu pod. Se um dos dois fechar o jogo e não conseguir voltar, fechem os dois e criem outra sala."
+AMIGO_AQUI = "{nome} está no seu pod. Se quem criou a sala fechar o jogo, os dois fecham e criam outra."
 SEM_RESPOSTA = "O PC do seu amigo não respondeu. Confiram se o jogo dele está aberto, se os dois estão na mesma rede do Radmin e se o Python está permitido no Firewall dele."
 ELE_FORA_DO_POD = "O jogo do seu amigo está aberto, mas ele ainda não está no pod. Se ele está no tutorial, precisa terminar primeiro. Você entra sozinho depois."
 EU_PORTA = "O PC do seu amigo respondeu, mas a conexão do jogo não completa. O mais provável é porta fechada lá: o Python precisa estar permitido no Firewall dele em redes públicas (UDP 50002 e 50003)."
-JUNTOS = "Vocês estão no mesmo pod. Se um dos dois fechar o jogo e não conseguir voltar, fechem os dois e criem outra sala."
+JUNTOS = "Vocês estão no mesmo pod. Se quem criou a sala fechar o jogo, os dois fecham e criam outra."
 TEXTOS = (SEM_SERVIDOR, EU_FORA_DO_POD, NINGUEM, FW_BLOQUEIA, FW_SEM_REGRA, AMIGO_SEM_JOGO, AMIGO_NO_TUTORIAL, AMIGO_PORTA, AMIGO_AQUI,
           SEM_RESPOSTA, ELE_FORA_DO_POD, EU_PORTA, JUNTOS)
 

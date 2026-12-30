@@ -342,14 +342,14 @@ EN.update({
         "{nome}'s game is open but has not reached the pod yet. If it is in the tutorial, they must finish it first.",
     "{nome} pede para entrar, mas a conexão não completa. O mais provável é porta fechada neste PC: permita o Python no Firewall em redes públicas (UDP 50002 e 50003).":
         "{nome} is trying to join, but the connection does not complete. Most likely a closed port on this PC: allow Python in the Firewall on public networks (UDP 50002 and 50003).",
-    "{nome} está no seu pod. Se um dos dois fechar o jogo e não conseguir voltar, fechem os dois e criem outra sala.": "{nome} is in your pod. If one of you closes the game and can't get back in, both of you close it and create another room.",
+    "{nome} está no seu pod. Se quem criou a sala fechar o jogo, os dois fecham e criam outra.": "{nome} is in your pod. If whoever created the room closes the game, you both close it and create another one.",
     "O PC do seu amigo não respondeu. Confiram se o jogo dele está aberto, se os dois estão na mesma rede do Radmin e se o Python está permitido no Firewall dele.":
         "Your friend's PC did not answer. Check that their game is open, that you are both in the same Radmin network and that Python is allowed in their Firewall.",
     "O jogo do seu amigo está aberto, mas ele ainda não está no pod. Se ele está no tutorial, precisa terminar primeiro. Você entra sozinho depois.":
         "Your friend's game is open, but they are not in the pod yet. If they are in the tutorial, they must finish it first. You will join automatically after that.",
     "O PC do seu amigo respondeu, mas a conexão do jogo não completa. O mais provável é porta fechada lá: o Python precisa estar permitido no Firewall dele em redes públicas (UDP 50002 e 50003).":
         "Your friend's PC answered, but the game connection does not complete. Most likely a closed port there: Python must be allowed in their Firewall on public networks (UDP 50002 and 50003).",
-    "Vocês estão no mesmo pod. Se um dos dois fechar o jogo e não conseguir voltar, fechem os dois e criem outra sala.": "You are in the same pod. If one of you closes the game and can't get back in, both of you close it and create another room.",
+    "Vocês estão no mesmo pod. Se quem criou a sala fechar o jogo, os dois fecham e criam outra.": "You are in the same pod. If whoever created the room closes the game, you both close it and create another one.",
     "Nenhuma sala ainda. O PC do seu último amigo não respondeu: o jogo dele está fechado, ele saiu da rede do Radmin ou o Python está bloqueado no Firewall dele.":
         "No rooms yet. Your last friend's PC did not answer: their game is closed, they left the Radmin network, or Python is blocked in their Firewall.",
     "O PC do seu último amigo responde, mas a sala dele não aparece aqui. Ele precisa abrir por ONLINE > Criar sala. Se já abriu, use Outras opções > Entrar por IP.":

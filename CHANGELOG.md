@@ -2,6 +2,24 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp20 (experimental)
+
+**EN**
+- **Online, a friend who drops can come back:** if your friend's game closes, they open it again from ONLINE and rejoin the group. If they pick Return to Pod before you, this version should bring them back too, but we have not tested that yet. Before, you both had to close the game.
+  - You both need this version.
+  - If whoever created the room closes the game, you both close it and create another one.
+  - We tested it on a single PC, with two copies of the game open. We have not tried it on two PCs, or with 3 or 4 players. Please tell us how it went.
+- **Press PREPARE after updating,** whichever version you come from: the launcher rebuilds the game on your PC. Your save and settings are kept.
+- Outside online play, the game is the same as in v0.1.1-exp19, with the same known issues.
+
+**PT**
+- **Online, o amigo que cai volta:** se o jogo do seu amigo fechar, ele abre de novo pelo ONLINE e entra outra vez no grupo. Se ele escolher Return to Pod antes de você, esta versão também deve trazê-lo de volta, mas isso ainda não testamos. Antes, os dois precisavam fechar o jogo.
+  - Os dois precisam desta versão.
+  - Se quem criou a sala fechar o jogo, os dois fecham e criam outra.
+  - Testamos em um PC só, com dois jogos abertos. Em dois PCs ou com 3 ou 4 jogadores ainda não. Conte como foi.
+- **Aperte PREPARAR depois de atualizar,** venha de que versão vier: o launcher monta o jogo outra vez no seu PC. O save e os ajustes ficam.
+- Fora do online, o jogo é igual ao da v0.1.1-exp19, com os mesmos problemas conhecidos.
+
 ## v0.1.1-exp19 (experimental)
 
 **EN**

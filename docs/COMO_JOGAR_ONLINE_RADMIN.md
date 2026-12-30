@@ -28,12 +28,12 @@ Não precisa digitar IP: quem hospeda cria uma sala, e ela aparece na lista do a
 - Visto até agora em um PC só, com dois jogos: o encontro no pod, corridas e uma batalha inteiras com karts do computador, a volta ao pod e outra fase em seguida. Também com atraso e perda de internet simulados. Em dois PCs ainda não.
 - A sala espera o amigo por **10 minutos**. Se ele demorar mais, feche o jogo e crie outra.
 - Se alguém sair da cadeira durante a conversa, a corrida espera. Para seguir sem essa pessoa, ela precisa fechar o jogo.
-- Depois da corrida, espere quem criou a sala escolher **Return to Pod**: você volta junto. Se você mesmo escolher, sai do grupo.
+- Depois da corrida, espere quem criou a sala escolher **Return to Pod**: você volta junto. Se você escolher antes, esta versão também deve trazer você de volta ao grupo, mas isso ainda não testamos.
 - **Replay** repete a fase com os dois. Quem escolhe é quem criou a sala, e é o PC dele que precisa desta versão ou de uma mais nova. Nas anteriores, o Replay trava os dois jogos.
 - **O que fica gravado:** cada jogo grava o seu. A fase vencida só conta para quem já tinha aberto essa fase no próprio jogo. Quem ainda não chegou nela corre normalmente, mas a fase continua fechada quando jogar sozinho.
 - Antes de abrir pelo ONLINE, o launcher copia o seu save e guarda as 5 últimas cópias, em `user\backups\online`.
-- **Problema conhecido:** se um dos dois fechar o jogo no meio, seja o amigo ou quem criou a sala, ele não consegue voltar para o grupo. Para correr juntos de novo, os dois precisam fechar o jogo e abrir a sala outra vez.
-- Se quem criou a sala fechar o jogo, a sala acaba. O outro volta ao próprio pod.
+- Se o jogo do seu amigo fechar, ele abre de novo pelo ONLINE e entra outra vez no grupo.
+- Se quem criou a sala fechar o jogo, os dois fecham e criam outra.
 
 ## Quick Play (segunda opção)
 **Quem cria:** em **ONLINE**, abra **Outras opções** e clique em **Criar sala Quick Play**. **Quem entra:** pela lista, como acima.
