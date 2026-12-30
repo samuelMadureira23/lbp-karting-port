@@ -32,6 +32,9 @@ class Pacote(unittest.TestCase):
         self.exe.write_bytes(b"MZ --pack-shaders")
         self.arq = sp.caminho(self.exe)
         self.ditos, self.rodou = [], []
+        p = patch.object(shader_cache, "PASTA_DADOS", Path(self.d.name) / "sem_dados")      # a lista que vem no pacote não entra nestes testes
+        p.start()
+        self.addCleanup(p.stop)
 
     def gerador(self, code=0, grava=None):
         def rodar(cmd, **k):

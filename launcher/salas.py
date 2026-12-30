@@ -161,14 +161,15 @@ class Busca:
         return sorted(out, key=lambda s: (s["estado"] == "corrida", s["nome"].lower(), s["ip"]))
 
 
-def situacao(sala, minha, pod=True):
-    """(texto pt, pode entrar). minha = versao.do_port() deste PC; pod = o jogo deste PC sabe entrar no pod de outro."""
+def situacao(sala, minha, pod=True, canal=False):
+    """(texto pt, pode entrar). minha = versao.do_port() deste PC; pod = o jogo deste PC sabe entrar no pod de outro;
+    canal = não sabe, mas o do outro canal (Experimental), já instalado, sabe."""
     if sala["estado"] == "corrida":
         return "Já largou", False
     if sala["jogadores"] >= sala["maximo"]:
         return "Cheia", False
     if sala.get("modo") == "pod" and not pod:
-        return "Seu jogo é antigo", False
+        return ("Troque para Experimental" if canal else "Seu jogo é antigo"), False
     if sala["rede"] and minha.get("rede") and sala["rede"] != minha["rede"]:
         return "Outra versão: atualizem", True       # o aviso da T-467 pergunta antes de abrir
     return ("Aberta" if sala["estado"] == "aberta" else "Abrindo"), True
@@ -178,6 +179,11 @@ def tem_pod(st=None):
     """O jogo que o JOGAR abre sabe juntar os amigos no pod? O nome da chave esta escrito no exe (T-529)."""
     exe = core.exp_exe() if core.canal_atual(st) == "experimental" else core.play_exe()
     return exe is None or CHAVE_POD in core.exe_reads(exe, {CHAVE_POD})       # sem exe, quem avisa e o JOGAR
+
+
+def pod_so_no_outro_canal(st=None):
+    """O JOGAR abre a Estável, que não junta no pod, e a Experimental deste PC junta: falta só trocar o canal, não atualizar (T-533)."""
+    return core.canal_atual(st) != "experimental" and core.exp_disponivel() and not tem_pod(st) and CHAVE_POD in core.exe_reads(core.exp_exe(), {CHAVE_POD})
 
 
 def minha_versao():

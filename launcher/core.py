@@ -708,12 +708,10 @@ def _precompila(st, log, progress, step):
     if code == shader_cache.SO_VERTICES and not tabela:                    # T-440 e T-359: os shaders do disco estão prontos
         log("Shaders: prontos. O que faltar o jogo compila jogando.")
         return step("shaders", "ok")
-    if code != 0 and not tabela:
-        # T-425: sem a tabela o exe não sabe que combinações montar e sai com erro de cobertura. Não é motivo para barrar o jogo.
-        log("Shaders: preparo incompleto (falta a tabela de combinações); o que faltar é compilado jogando.")
-        return step("shaders", "skip")
     if code != 0:
-        raise LaunchError(f"a pré-compilação de shaders falhou (código {code}); veja user/logs/shaders.log")
+        # T-425/T-458: shader ou combinação que não montou não é motivo para barrar o jogo, com a tabela do pacote ou sem ela.
+        log(f"Shaders: preparo incompleto (código {code}; veja user/logs/shaders.log); o que faltar é compilado jogando.")
+        return step("shaders", "skip")
     step("shaders", "ok")
 
 

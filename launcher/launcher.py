@@ -1475,8 +1475,9 @@ class Launcher(tk.Tk, controles_ui.ControlesPage):
             self.play_msg.configure(text=t(salas_ui.NICK_IGUAL))
             return
         if self._room and not self._room[2] and sala.get("modo") == "pod":       # T-529: entrou pelo IP; so agora se sabe da sala
-            if not salas.tem_pod(self.st):
-                self.play_msg.configure(text=t(salas_ui.SEM_POD))
+            porque = salas_ui.sem_pod(self.st)
+            if porque:
+                self.play_msg.configure(text=t(porque))
                 return
             self._room = (*self._room[:2], {"dono": sala["nome"]})
             cmd[1].update(salas.ambiente_de_quem_entra(sala["nome"]))

@@ -338,7 +338,9 @@ EN.update({
     "Anfitrião": "Host", "Jogadores": "Players", "Versão": "Version", "Situação": "Status",
     "Jogar juntos no pod": "Play together in the pod", "Salas dos amigos": "Friends' rooms",
     "Outras opções": "Other options", "Menos opções": "Fewer options", "Criar sala Quick Play": "Create Quick Play room",
-    "Quick Play": "Quick Play", "Pod": "Pod", "Onde": "Where", "Seu jogo é antigo": "Your game is outdated",
+    "Quick Play": "Quick Play", "Pod": "Pod", "Onde": "Where", "Seu jogo é antigo": "Your game is outdated", "Troque para Experimental": "Switch to Experimental",
+    "O canal Estável ainda não junta vocês no pod. Feche esta janela, troque para Experimental no alto do launcher e abra o ONLINE de novo.":
+        "The Stable channel cannot bring you together in the pod yet. Close this window, switch to Experimental at the top of the launcher and open ONLINE again.",
     "Vocês se encontram no seu pod, e você escolhe a fase no computador. A sala aparece na lista dos seus amigos. Se o Windows perguntar pelo Python, permita também em redes públicas.":
         "You meet in your pod, and you pick the level on the pod computer. The room shows up in your friends' list. If Windows asks about Python, allow public networks too.",
     "Sem se encontrar no pod: cada um entra pelo computador do pod > Community > Quick Play, e a pista é a daqui.":

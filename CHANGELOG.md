@@ -2,6 +2,30 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1-exp18 (experimental)
+
+**EN**
+- After updating, press PREPARE again: the launcher rebuilds the game on your PC. Your save and settings are kept.
+- **Less work for your processor.** On our 8-core PC, on one track and with no frame limit, the game used about 9% less CPU (from 42% to 38% in Task Manager). The frame rate did not clearly change. We have not measured the whole set on 4-core PCs yet.
+- **Fewer pauses the first time.** PREPARE now uses a list of what the graphics card needs to build before the game starts. The first time someone opens the game, pauses longer than half a second went down in our test: without the list there were 3, adding up to 2 s; with it, none in 2 races and 2 in the third, the longest 0.6 s. That was on our PC, on one track and an NVIDIA card. For this to work, PREPARE has to run again, and it takes 20 to 25 seconds longer on our PC.
+- **Online:** both players need the same version. If one of you is still on an older one, update it before playing together: we have not tested the two versions with each other.
+- **Online on the Stable channel:** if you already have the Experimental channel installed, the ONLINE screen now tells you to switch to it, instead of only saying your game is outdated.
+- Known issue: **do not use Replay after a group race.** It freezes both games, and the only way out is to close them. Use **Return to Pod** and pick the level again.
+- Known issue: on Turtle Island, the water still shows grey patches with stepped edges.
+- Known issue: on other tracks and graphics cards, which we have not measured yet, the first game after PREPARE can still freeze for a moment on loading screens.
+- Known issue: if a track uses an effect that PREPARE has not built yet, the screen can stop for 1 to 3 seconds the first time it appears. After that it is saved.
+
+**PT**
+- Depois de atualizar, aperte PREPARAR de novo: o launcher monta o jogo outra vez no seu PC. O save e os ajustes ficam.
+- **Menos trabalho para o processador.** No nosso PC de 8 núcleos, numa pista e sem limite de quadros, o jogo gastou cerca de 9% menos processador (de 42% para 38% no Gerenciador de Tarefas). A taxa de quadros não mudou de forma clara. Ainda não medimos o conjunto em PCs de 4 núcleos.
+- **Menos paradas na primeira vez.** O PREPARAR agora usa uma lista do que a placa de vídeo precisa montar antes do jogo. Na primeira vez que alguém abre o jogo, as paradas acima de meio segundo diminuíram no nosso teste: sem a lista foram 3, somando 2 s; com ela, nenhuma em 2 corridas e 2 na terceira, a maior de 0,6 s. Foi no nosso PC, numa pista e numa placa NVIDIA. Para valer, o PREPARAR precisa rodar de novo, e demora de 20 a 25 segundos a mais no nosso PC.
+- **Online:** os dois jogadores precisam da mesma versão. Se um de vocês ainda está numa mais antiga, atualize antes de jogar junto: não testamos uma versão com a outra.
+- **Online no canal Estável:** se você já tem o canal Experimental instalado, a tela ONLINE agora manda trocar para ele, em vez de só dizer que o seu jogo é antigo.
+- Problema conhecido: **não use o Replay no fim da corrida em grupo.** Ele trava os dois jogos, e só se sai fechando os dois. Use **Return to Pod** e escolha a fase de novo.
+- Problema conhecido: na Turtle Island, a água ainda mostra manchas cinza com degraus.
+- Problema conhecido: em outras pistas e placas de vídeo, que ainda não medimos, a primeira partida depois do PREPARAR ainda pode congelar por um momento nas telas de carga.
+- Problema conhecido: se uma pista usar um efeito que o PREPARAR ainda não deixou pronto, a tela pode parar de 1 a 3 segundos na primeira vez que ele aparece. Depois ele fica guardado.
+
 ## v0.1.1-exp17 (experimental)
 
 **EN**

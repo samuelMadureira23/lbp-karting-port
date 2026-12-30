@@ -197,6 +197,7 @@ class Ini(unittest.TestCase):
         situacoes = {salas.situacao(dict(estado=e, jogadores=j, maximo=8, rede=r), {"rede": 1})[0]
                      for e in anuncio.ESTADOS for j in (1, 8) for r in (1, 2)}
         situacoes.add(salas.situacao(dict(estado="aberta", jogadores=1, maximo=4, rede=1, modo="pod"), {"rede": 1}, pod=False)[0])
+        situacoes.add(salas.situacao(dict(estado="aberta", jogadores=1, maximo=4, rede=1, modo="pod"), {"rede": 1}, False, True)[0])
         self.assertEqual(situacoes, set(salas_ui.SITUACOES))
 
 
@@ -295,6 +296,24 @@ class Launcher(unittest.TestCase):
                 with mock.patch.object(salas.core, "exp_exe", return_value=exe), \
                         mock.patch.object(salas.core, "canal_atual", return_value="experimental"):
                     self.assertEqual(salas.tem_pod({}), tem)
+
+    def test_canal_estavel_manda_trocar_de_canal(self):
+        """O jogo certo ja esta no PC, no outro canal: dizer "antigo" mandava atualizar a toa. Sem o outro canal, ou com ele tambem velho, segue "antigo"."""
+        import tempfile
+        import salas_ui
+        with tempfile.TemporaryDirectory() as d:
+            novo, velho = Path(d) / "novo.exe", Path(d) / "velho.exe"
+            novo.write_bytes(b"x\0PORT_POD_JUNTO\0")
+            velho.write_bytes(b"x\0PORT_OUTRA\0")
+            for canal, est, exp, tem_exp, quer in (("estavel", velho, novo, True, salas_ui.SEM_POD_CANAL), ("estavel", velho, velho, True, salas_ui.SEM_POD),
+                                                   ("estavel", velho, None, False, salas_ui.SEM_POD), ("estavel", novo, novo, True, ""),
+                                                   ("experimental", velho, novo, True, ""), ("experimental", novo, velho, True, salas_ui.SEM_POD)):
+                with mock.patch.object(salas.core, "play_exe", return_value=est), mock.patch.object(salas.core, "exp_exe", return_value=exp), \
+                        mock.patch.object(salas.core, "exp_disponivel", return_value=tem_exp), mock.patch.object(salas.core, "canal_atual", return_value=canal):
+                    self.assertEqual(salas_ui.sem_pod({}), quer, (canal, est.name, exp))
+        s = {"estado": "aberta", "jogadores": 1, "maximo": 4, "modo": "pod", "rede": 1}
+        self.assertEqual((salas.situacao(s, PORT, False, True), salas.situacao(s, PORT, False)), (("Troque para Experimental", False), ("Seu jogo é antigo", False)))
+        self.assertEqual(salas.situacao(dict(s, modo="quick"), PORT, False, True), ("Aberta", True))
 
 
 if __name__ == "__main__":

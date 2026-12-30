@@ -22,6 +22,11 @@ REAL = os.environ.get("LBPK_TEST_REAL") == "1"
 class Sintetico(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="lbpk_t_"))
+        import shader_cache
+        from unittest.mock import patch
+        p = patch.object(shader_cache, "PASTA_DADOS", self.tmp / "sem_dados")      # a lista que vem no pacote não entra nestes testes
+        p.start()
+        self.addCleanup(p.stop)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -414,6 +419,20 @@ class Sintetico(unittest.TestCase):
         for env in ({}, {"RSX_FP_FIXES": "128"}):                                                  # desligou uma: refaz
             self.assertTrue(sc.needs_precompile(exe, game, env=env), env)
 
+    def test_shaders_lista_do_pacote(self):
+        """A lista que vem no pacote: cabeçalho e tamanho certos (o git não pode mexer nela) e achada pelo preparo."""
+        import shader_cache as sc
+        from unittest.mock import patch
+        pasta = Path(sc.__file__).resolve().parent / "shaders"
+        if not (pasta / sc.TABELA).is_file():
+            self.skipTest("pacote sem a lista")
+        b = (pasta / sc.TABELA).read_bytes()
+        linhas = int.from_bytes(b[12:16], "little")
+        self.assertEqual((b[:4], int.from_bytes(b[4:8], "little"), int.from_bytes(b[8:12], "little"), len(b)), (b"CFXT", 1, 0, 80 + 64 * linhas))
+        self.assertGreater(linhas, 1000)
+        with patch.object(sc, "PASTA_DADOS", pasta):
+            self.assertEqual(sc.dado(self.tmp / "build" / core.EXE_NAME, sc.TABELA), pasta / sc.TABELA)
+
     def test_shaders_so_vertices_sem_tabela_vale_como_pronto(self):
         """T-440: sem tabela o exe prepara os programas de vértice do disco e sai com 4: é pronto, não erro nem 'pulado'."""
         import shader_cache as sc
@@ -436,23 +455,20 @@ class Sintetico(unittest.TestCase):
         self.assertTrue(sc.needs_precompile(exe, game))
 
     def test_shaders_passo_do_launcher_com_so_vertices(self):
-        """O passo do PREPARAR termina em 'ok' com o código 4 sem tabela, 'skip' com 3 sem tabela e erro com 4 se há tabela."""
+        """O passo do PREPARAR termina em 'ok' com o código 4 sem tabela, 'skip' com 3 sem tabela e 'skip' com 4 se há tabela."""
         import shader_cache as sc
         from unittest.mock import patch
         game, elf, exe, _v, _p = self._pc_shaders("")
         st = {"game_dir": str(game), "elf": str(elf)}
-        for rc, tab, quer in ((sc.SO_VERTICES, False, "ok"), (3, False, "skip"), (sc.SO_VERTICES, True, None)):
+        for rc, tab, quer in ((sc.SO_VERTICES, False, "ok"), (3, False, "skip"), (sc.SO_VERTICES, True, "skip")):
             if tab:
                 (exe.parent / sc.TABELA).write_bytes(b"CFXT")
             passos, falas = [], []
             with patch.object(core, "exe_path", return_value=exe), patch.object(core, "shader_env", return_value={}), \
                     patch.object(core, "logs_dir", return_value=self.tmp), patch.object(sc, "precompile", return_value=rc):
                 roda = lambda: core._precompila(st, falas.append, None, lambda n, e: passos.append((n, e)))
-                if quer is None:
-                    self.assertRaises(core.LaunchError, roda)
-                else:
-                    roda()
-                    self.assertEqual(passos, [("shaders", quer)])
+                roda()
+                self.assertEqual(passos, [("shaders", quer)])
             self.assertIn("prioridade baixa", falas[0])
 
     @unittest.skipUnless(os.name == "nt", "prioridade do Windows")
@@ -483,7 +499,7 @@ class Sintetico(unittest.TestCase):
             self.assertTrue(Path(p).is_absolute(), p)
 
     def test_shaders_step_sem_tabela_nao_barra_o_jogo(self):
-        """Sem a tabela o exe sai com 3 (cobertura incompleta): o PREPARAR segue; com ela, o mesmo código é erro."""
+        """Sem a tabela o exe sai com 3 (cobertura incompleta): o PREPARAR segue; com ela também."""
         import shader_cache as sc
         from unittest.mock import patch
         game, elf, exe, _v, popen = self._pc_shaders("[shc] precompile FAILED: 1 errors\n", rc=3)
@@ -495,8 +511,8 @@ class Sintetico(unittest.TestCase):
             core._shaders_step(dict(st, elf=""), lambda *_: None, None, lambda n, s: steps.append((n, s)))
             self.assertEqual(steps[1:], [("shaders", "skip")])
             (exe.parent / sc.TABELA).write_bytes(b"CFXT")
-            with self.assertRaises(core.LaunchError):
-                core._shaders_step(st, lambda *_: None, None, lambda n, s: None)
+            core._shaders_step(st, lambda *_: None, None, lambda n, s: steps.append((n, s)))
+            self.assertEqual(steps[2:], [("shaders", "skip")])
 
     def test_shaders_nunca_no_cache_do_dono(self):
         import shader_cache as sc

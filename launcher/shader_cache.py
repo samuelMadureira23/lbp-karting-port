@@ -30,6 +30,7 @@ SHC_FLAG = "--precompile-shaders"
 _SHC_RE = re.compile(r"\[shc\] precompile (?:done )?(\d+)/(\d+)")
 _DONE_RE = re.compile(r"\[shc\] precompile done (\d+)/(\d+)")
 TABELA, USADOS = "lbpk_shaders.cfxt", "lbpk_usados.lst"
+PASTA_DADOS = Path(__file__).resolve().parent / "shaders"        # o que veio no pacote
 MARCA = 2                                   # versão do marcador: os da 1 podem ser de um preparo 0/0 e não valem mais
 NADA_FEITO = -1                             # precompile(): o exe saiu com 0 sem preparar nada
 CHAVES_TEXTO = ("RSX_FP_FIXES", "RSX_SHADOW_RSX_ORDER")   # mudam o texto dos shaders do disco; a escala não entra: o exe monta as 4 (T-463)
@@ -71,7 +72,7 @@ def marker(exe, hasher=sha256_file):
 
 def dado(exe, nome):
     """Arquivo opcional do preparo: ao lado do exe ou em launcher/shaders/. None = não veio."""
-    for d in (Path(exe).parent, Path(__file__).resolve().parent / "shaders"):
+    for d in (Path(exe).parent, PASTA_DADOS):
         if (d / nome).is_file():
             return d / nome
     return None
