@@ -6,9 +6,9 @@ Port não oficial e nativo para Windows do **LittleBigPlanet Karting** (PS3), fe
 [ps3recomp](https://github.com/sp00nznet/ps3recomp). O código do jogo de PS3 é traduzido para C/C++ e compilado para o
 seu PC; as bibliotecas do sistema do PS3 são reescritas. Não é um emulador.
 
-> ## Estado: experimental
-> É uma prévia. Dá para correr até o fim, mas espere engasgos, erros e fechamentos. **Só uma pista foi testada a fundo.**
-> Veja o [CHANGELOG](CHANGELOG.md).
+> ## Estado: primeira versão Estável
+> Dá para correr a história e o Versus, da largada ao pódio. **Só duas pistas foram medidas a fundo**, e ainda há problemas
+> conhecidos. Veja o [CHANGELOG](CHANGELOG.md).
 
 <p align="center">
   <img src="docs/img/largada.jpg" width="49%" alt="A largada">
@@ -39,10 +39,23 @@ seu PC; as bibliotecas do sistema do PS3 são reescritas. Não é um emulador.
 ### Desempenho medido
 
 O requisito mínimo de hardware **ainda não foi definido**. Todos os números vêm de um PC só (Ryzen 7 7700, 32 GB,
-RTX 5070), em **2560x1440**, em uma corrida: *The Wedding*, do modo história.
+RTX 5070), em **2560x1440**, com o limite de 60 ligado e corridas pilotadas pelo programa. O 1% low mostra os momentos mais
+lentos.
 
-- Média entre **54 e 61 fps**, conforme o PC estava mais ou menos ocupado.
-- Os momentos mais lentos (1% low) ficaram entre **29 e 38 fps**. Não são 60 fps constantes.
+| Corrida da história | Condição | Média | 1% low |
+|---|---|---|---|
+| *The Wedding* | pouca coisa aberta ao lado | 60 | 42 |
+| *The Wedding* | só 4 núcleos ligados | 59 | 34 |
+| *The Wedding* (v0.1.1-exp20) | só 6 núcleos ligados | 60 | 46 |
+| *The Wedding* (v0.1.1-exp20) | só 2 núcleos ligados, com 4 threads | 43 a 45 | 22 a 23 |
+| *The Wedding* (v0.1.1-exp20) | outros programas usando de 4 a 6 núcleos | 59 a 60 | 32 a 51 |
+| *The Wedding* (v0.1.1-exp20) | processador a 95% | 52 | 19 |
+| *Serpent's Shrine* (v0.1.1-exp18) | pouca coisa aberta ao lado | 60 | 44 a 51 |
+
+- A exp18 e a exp20 tinham uma mudança de desempenho a mais, que esta versão desligou porque esticava confetes e faíscas.
+  Nas linhas delas, esta versão pode andar um pouco menos.
+- Os núcleos são os do Ryzen 7 7700. Um processador antigo com o mesmo número de núcleos anda menos.
+- Não são 60 fps constantes.
 - O limite é o processador, não a placa de vídeo. Com uma CPU mais lenta, o jogo roda mais devagar.
 
 Outras pistas, outros PCs e placa de vídeo integrada não foram medidos.
@@ -55,11 +68,12 @@ Baixe o zip na [página de versões](../../releases).
 2. Abra **`Abrir Launcher.exe`**. Se o Windows avisar que protegeu o computador, clique em *Mais informações* > *Executar
    assim mesmo*.
 3. Vá em **OPÇÕES** > **Preparar** > **PREPARAR O JOGO**. Ele acha o jogo e a licença e monta o jogo no seu PC. É uma vez
-   só e leva de 20 a 60 minutos (42 minutos no PC acima, com ele também ocupado com outras tarefas).
+   só e leva de 15 a 60 minutos (17 no PC acima, quase sem uso e com as ferramentas de compilação já instaladas).
 4. Clique em **JOGAR**.
 
-A sua pasta original do jogo não é alterada. Os saves ficam em `user\`, dentro da pasta do port. **A primeira
-corrida trava bastante**: com o cache de shaders ainda vazio, o jogo parou por 1 a 2 segundos várias vezes na primeira que rodamos.
+A sua pasta original do jogo não é alterada. Os saves ficam em `user\`, dentro da pasta do port. **As primeiras
+corridas podem engasgar** enquanto a placa de vídeo prepara os efeitos: numa delas, a imagem parou quatro vezes, de 0,15 a
+0,25 segundo.
 
 Guia completo: [docs/COMO_JOGAR_COM_AMIGO.md](docs/COMO_JOGAR_COM_AMIGO.md).
 
@@ -81,32 +95,43 @@ Controles Xbox, DualShock 4 e DualSense funcionam e podem ser remapeados no laun
 
 No jogo: **F3** abre o menu do port, **F9** mostra o fps.
 
-## Online (experimental)
+## Online pelo Radmin VPN
 
-O online é um experimento inicial, pelo Radmin VPN. O servidor é nosso, vem no pacote e roda no PC de quem hospeda; nada
-passa pelos servidores da Sony. Até agora, duas cópias do jogo no **mesmo** PC já correram juntas. Dois PCs separados **não**
-foram testados, e o fim da corrida online ainda não funciona.
+O servidor é nosso, vem no pacote e roda no PC de quem hospeda; nada passa pelos servidores da Sony. Quem está na sala cai
+no mesmo pod, corre a fase que o dono da sala escolher e volta junto. O Replay repete a fase para todos.
+
+- Se o jogo do seu amigo fechar, ele abre de novo e volta ao grupo. No meio de uma corrida, ele só consegue entrar quando quem criou a sala voltar ao pod. Se ele escolher Return to Pod antes de quem criou a sala, o jogo avisa que ele vai sair do grupo. Pode confirmar: ele volta ao grupo sozinho quando quem criou a sala também voltar ao pod.
+- Se quem criou a sala fechar o jogo, os dois fecham e criam outra.
+- Testamos com dois jogos abertos num PC só. Nesta versão: uma corrida, o Replay, a volta ao pod e o amigo que fecha no meio da corrida e volta ao grupo. Na v0.1.1-exp18: 5 fases seguidas, uma delas uma batalha, com piloto automático. Em dois PCs, ou com 3 ou 4 jogadores, o grupo ainda **não** foi testado.
 
 Guia: [docs/COMO_JOGAR_ONLINE_RADMIN.md](docs/COMO_JOGAR_ONLINE_RADMIN.md).
 
 ## O que foi testado
 
-A abertura, o Pod, o menu da história e a corrida *The Wedding* (história e versus), da largada à tela de resultado, muitas
-vezes. **As outras pistas, o editor de fases e a tela dividida não foram conferidos.**
+A abertura, o Pod, o menu da história e as corridas *The Wedding* (história e versus) e *Serpent's Shrine* (história), da
+largada à tela de resultado, muitas vezes. Também 8 corridas seguidas sem fechar o jogo, sem travar. **Não conferimos as
+outras pistas uma por uma, o editor de fases nem a tela dividida desta versão.**
 
 ## Problemas conhecidos
 
-- A imagem pode parar por uns 0,2 segundo, de vez em quando, em algumas corridas. Sabemos onde acontece; ainda não foi
-  consertado.
-- O jogo pode fechar sozinho. Vimos isso uma vez numa versão de teste e não achamos a causa.
-- O carregamento ou a largada podem travar, principalmente com o PC ocupado. Feche o jogo e abra de novo.
+- Nas primeiras corridas, a imagem pode parar por até uns 0,25 segundo. Se uma pista usar um efeito que o PREPARAR não deixou
+  pronto, a tela pode parar de 1 a 3 segundos na primeira vez.
+- Com outros programas usando o processador, a corrida engasga mais (veja a tabela acima).
+- O jogo pode fechar sozinho. Aconteceu duas vezes em versões de teste, em 23 e 24 de dezembro, e não achamos a causa.
+- No online, o Quick Play fechou o jogo de um jogador na v0.1.1-exp14. A exp15 trouxe um conserto, mas não conseguimos
+  repetir aquele caso para ter certeza.
+- O carregamento de uma pista pode congelar. A última vez que vimos numa versão publicada foi na v0.1.1-exp8, e a exp9
+  consertou aquela causa. Se acontecer, feche o jogo, abra de novo e relate.
+- Na *Turtle Island*, a água mostra manchas cinza com degraus.
+- Não testamos placas de vídeo AMD ou Intel.
+- O DualSense por Bluetooth foi testado só com dados simulados do controle.
 - Na *The Wedding*, contornamos uma piscada do fundo desenhando um pouco mais do que o PS3 desenha.
 - Alguns antivírus podem bloquear o `LBPKarting.exe`, porque ele acabou de ser compilado no seu PC.
 
 ## Versões
 
 - **`vX.Y.Z-expN`** (pré-lançamento): novidades, com menos teste.
-- **`vX.Y.Z`**: estável. Ainda não há versão estável pública.
+- **`vX.Y.Z`**: estável. A primeira é a v0.1.1.
 
 O launcher pode procurar versões novas aqui, confere o SHA-256 do que baixa e mantém os saves e as configurações.
 

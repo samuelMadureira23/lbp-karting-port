@@ -2,6 +2,58 @@
 
 All notable changes to the LittleBigPlanet Karting PC port. / Mudanças de cada versão do port.
 
+## v0.1.1
+
+**EN**
+- **First Stable version.** The game is the same as in v0.1.1-exp21: story and Versus races, from the start to the podium.
+- **Performance on our PC** (Ryzen 7 7700, RTX 5070, at 2560x1440, with the 60 limit), on The Wedding, from the story mode:
+  - little else running: an average of 60 frames per second, and 42 in the slowest moments (1% low);
+  - only 4 cores enabled: an average of 59 and a 1% low of 34;
+  - measured in v0.1.1-exp20, which had one more performance change: only 6 cores enabled, 60 and 46; only 2 cores, 43 to 45 and 22 to 23; other programs using 4 to 6 cores, 59 to 60 and 32 to 51; processor at 95%, 52 and 19. This version may run a little slower.
+- **Group online over Radmin VPN:** everyone in the room lands in the same pod, races the level the room's owner picks and comes back together. Replay repeats the level for everyone. Everyone needs the same version.
+  - If your friend's game closes, they open it again and rejoin the group. In the middle of a race, they can only get in once whoever created the room returns to the pod. If they pick Return to Pod before whoever created the room, the game warns that they will leave the group. It is fine to confirm: they rejoin by themselves once whoever created the room also returns to the pod.
+  - If whoever created the room closes the game, you both close it and create another one.
+  - We tested it with two copies of the game open on one PC. In this version: one race, Replay, going back to the pod, and a friend who closes the game mid-race and rejoins the group. In v0.1.1-exp18: 5 levels in a row, one of them a battle, with an automatic driver. The group has not been tested on two PCs, or with 3 or 4 players.
+- **Coming from v0.1.1-exp20 or exp21,** just update. From any other version, press PREPARE after updating. Your save and settings are kept.
+- Found a bug? In the launcher: OPTIONS > Report a problem. It creates a file for you to attach on GitHub and does not send anything by itself.
+- Known issues:
+  - in the first races, the picture can stop for up to about 0.25 seconds. In the first minutes after PREPARE, before the race, it can stop for longer: in 4 tests, three had no stop above half a second, and the other had two, of about 0.5 and 0.6 seconds;
+  - if a track uses an effect that PREPARE has not built, the screen can stop for 1 to 3 seconds the first time;
+  - the game can close by itself: it happened twice in test builds, on December 23 and 24, and we have not found the cause;
+  - online, Quick Play closed one player's game in v0.1.1-exp14. exp15 brought a fix, but we could not reproduce that exact case to be sure;
+  - loading a track can freeze. The last time we saw it in a published version was v0.1.1-exp8, and exp9 fixed that cause;
+  - on Turtle Island, the water shows grey patches with stepped edges;
+  - on The Wedding, we work around a background flicker by drawing a little more than the PS3 does;
+  - some antivirus programs may block `LBPKarting.exe`, because it was just compiled on your PC;
+  - we have not checked the other tracks one by one, split screen in this version, or the level editor;
+  - we have not tested AMD or Intel graphics cards;
+  - DualSense over Bluetooth was tested only with simulated controller data.
+
+**PT**
+- **Primeira versão Estável.** O jogo é o mesmo da v0.1.1-exp21: corridas da história e do Versus, da largada ao pódio.
+- **Desempenho no nosso PC** (Ryzen 7 7700, RTX 5070, em 2560x1440, com o limite de 60), na The Wedding, do modo história:
+  - com pouca coisa aberta ao lado: média de 60 quadros por segundo, e 42 nos momentos mais lentos (1% low);
+  - com só 4 núcleos ligados: média de 59 e 1% low de 34;
+  - medido na v0.1.1-exp20, que tinha uma mudança de desempenho a mais: só 6 núcleos ligados, 60 e 46; só 2 núcleos, 43 a 45 e 22 a 23; outros programas usando de 4 a 6 núcleos, 59 a 60 e 32 a 51; processador a 95%, 52 e 19. Esta versão pode andar um pouco menos.
+- **Online em grupo pelo Radmin VPN:** quem está na sala cai no mesmo pod, corre a fase que o dono da sala escolher e volta junto. O Replay repete a fase para todos. Todos precisam da mesma versão.
+  - Se o jogo do seu amigo fechar, ele abre de novo e volta ao grupo. No meio de uma corrida, ele só consegue entrar quando quem criou a sala voltar ao pod. Se ele escolher Return to Pod antes de quem criou a sala, o jogo avisa que ele vai sair do grupo. Pode confirmar: ele volta ao grupo sozinho quando quem criou a sala também voltar ao pod.
+  - Se quem criou a sala fechar o jogo, os dois fecham e criam outra.
+  - Testamos com dois jogos abertos num PC só. Nesta versão: uma corrida, o Replay, a volta ao pod e o amigo que fecha no meio da corrida e volta ao grupo. Na v0.1.1-exp18: 5 fases seguidas, uma delas uma batalha, com piloto automático. Em dois PCs, ou com 3 ou 4 jogadores, o grupo ainda não foi testado.
+- **Se você vem da v0.1.1-exp20 ou da exp21,** é só atualizar. De qualquer outra versão, aperte PREPARAR depois de atualizar. O save e os ajustes ficam.
+- Achou um erro? No launcher: OPÇÕES > Relatar problema. Ele gera um arquivo para você anexar no GitHub e não envia nada sozinho.
+- Problemas conhecidos:
+  - nas primeiras corridas, a imagem pode parar por até uns 0,25 segundo. Nos primeiros minutos depois do PREPARAR, antes da corrida, pode parar por mais tempo: em 4 testes, três não tiveram parada acima de meio segundo, e o outro teve duas, de cerca de 0,5 e 0,6 segundo;
+  - se uma pista usar um efeito que o PREPARAR não deixou pronto, a tela pode parar de 1 a 3 segundos na primeira vez;
+  - o jogo pode fechar sozinho: aconteceu duas vezes em versões de teste, em 23 e 24 de dezembro, e não achamos a causa;
+  - no online, o Quick Play fechou o jogo de um jogador na v0.1.1-exp14. A exp15 trouxe um conserto, mas não conseguimos repetir aquele caso para ter certeza;
+  - o carregamento de uma pista pode congelar. A última vez que vimos numa versão publicada foi na v0.1.1-exp8, e a exp9 consertou aquela causa;
+  - na Turtle Island, a água mostra manchas cinza com degraus;
+  - na The Wedding, contornamos uma piscada do fundo desenhando um pouco mais do que o PS3 desenha;
+  - alguns antivírus podem bloquear o `LBPKarting.exe`, porque ele acabou de ser compilado no seu PC;
+  - não conferimos as outras pistas uma por uma, a tela dividida desta versão nem o editor de fases;
+  - não testamos placas de vídeo AMD ou Intel;
+  - o DualSense por Bluetooth foi testado só com dados simulados do controle.
+
 ## v0.1.1-exp21 (experimental)
 
 **EN**

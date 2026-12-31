@@ -2,7 +2,7 @@
 
 This folder is the **port**: launcher, recompiler and project code. **It contains nothing from the game** (no EBOOT,
 packages, audio, textures or keys). **Your PC** builds the game from **your** copy of *LittleBigPlanet Karting* and
-**your** license (`.rap`). It is a test build: it may freeze; online play (LAN/Radmin VPN) is experimental: see `docs\COMO_JOGAR_ONLINE_RADMIN.md` (Portuguese).
+**your** license (`.rap`). The game still has known issues (see `README.md`). For online play (LAN/Radmin VPN), see `docs\COMO_JOGAR_ONLINE_RADMIN.md` (Portuguese).
 
 ## 1. Requirements
 - **Windows 10/11 64-bit**, a **DirectX 12** GPU (updated driver), **4+ core CPU**, **16 GB RAM** (8 GB works, slowly).
@@ -12,21 +12,21 @@ packages, audio, textures or keys). **Your PC** builds the game from **your** co
   automatically) or as **`.pkg` files** in a folder plus the `.rap`. The port uses **version 1.20**; the launcher applies
   the updates from your folder or asks before downloading them from Sony's server.
 
-## 2. First time: PREPARE (once, 20 to 60 min)
+## 2. First time: PREPARE (once, 15 to 60 min)
 1. Unzip to a short folder of **your own**, without accents (e.g. `D:\LBPKarting`).
 2. Run **`Abrir Launcher.exe`** (SmartScreen: *More info → Run anyway*).
 3. **OPTIONS → Prepare → PREPARE THE GAME.** Steps: find the game, update to 1.20, license, decrypt the EBOOT (seconds);
    build tools (if any is missing, the launcher lists source and size and **asks first**); build the game (code
-   translation, then compiling `LBPKarting.exe`: 15 to 50 min; measured on a Ryzen 7 7700 with 32 GB: 19 min for the whole PREPARE on an idle PC in an older version, 42 min on a busy one); shaders (nothing to precompile the first time). The folder takes ~3 GB after PREPARE.
+   translation, then compiling `LBPKarting.exe`: 15 to 50 min; measured on a Ryzen 7 7700 with 32 GB: 17 min for the whole PREPARE, on an almost idle PC with the tools already installed); shaders (nothing to precompile the first time). The folder takes ~3 GB after PREPARE.
 4. If you close it halfway, PREPARE again: it resumes.
 
 ## 3. Play
-**PLAY** on the launcher's home screen. The first race is rough: in the one we measured, with the
-shader cache still empty, the game stopped for 1 to 2 seconds several times. **F3** = port menu,
+**PLAY** on the launcher's home screen. The first races can stutter while the graphics card
+prepares the effects: in one of them, the picture stopped four times, for 0.15 to 0.25 seconds. **F3** = port menu,
 **F9** = fps. DualShock 4, DualSense, Xbox pads and the keyboard work (OPTIONS → Controls).
 
 ## 4. Trouble
-- **Freezes at the race start**: known issue of this preview when the PC is **busy**. Close the game and heavy programs,
+- **Freezes at the race start**: we have not seen this in recent versions. Close the game and heavy programs,
   then start again.
 - **PREPARE error**: the message names the step; details in `user\logs\montar.log`. Try again; if it repeats, send the log.
 - **Antivirus removed `LBPKarting.exe`**: add the port folder to the exceptions and PREPARE again.
